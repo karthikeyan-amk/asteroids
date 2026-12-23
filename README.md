@@ -15,6 +15,7 @@ Turn, drift and shoot. Large rocks split into two medium ones, and medium rocks 
 | Space | Fire (hold to keep firing) |
 | P | Pause or resume |
 | Enter | Start, resume or play again |
+| M | Mute or unmute |
 | Esc | Quit |
 
 The game pauses by itself when you switch to another window.
@@ -46,6 +47,8 @@ To watch the game play itself, run `./asteroids --demo`.
 |---|---|
 | [`game.blood`](game.blood) | The rules: movement, collisions, scoring and waves |
 | [`draw.blood`](draw.blood) | The drawing |
+| [`sound.blood`](sound.blood) | The sound effects, all generated in code |
+| [`sound.c`](sound.c) | A small mixer that plays them through macOS |
 | [`main.blood`](main.blood) | The window, the game loop and the keys |
 | [`docs/design.md`](docs/design.md) | The design note |
 

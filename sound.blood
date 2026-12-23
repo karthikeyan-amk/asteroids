@@ -1,0 +1,178 @@
+/// Makes every sound effect from scratch and plays them. No audio files.
+namespace asteroids.sound
+
+pub const RATE: u64 = 48000
+priv const TAU: f32 = 6.2831855
+
+/// The mixer in `sound.c`.
+pub extern service Speaker {
+    fn load(cue: u64, samples: [f32]) -> i64 = "ast_sound_load";
+    fn open(sample_rate: f64) -> i64 = "ast_sound_open";
+    fn play(cue: u64, gain: f32, rate: f32) = "ast_sound_play";
+    fn hum(gain: f32) = "ast_sound_loop";
+    fn master(gain: f32) = "ast_sound_master";
+    fn mix(mut out: [f32]) = "ast_sound_mix";
+    fn close() = "ast_sound_close";
+}
+
+/// The mixer slot of each cue. Slot 0 is the engine, which loops.
+pub const ENGINE: u64 = 0
+pub fn slot(c: asteroids.game.Cue) -> u64 {
+    match c {
+        .Shot => 1
+        .Break(.Large) => 2
+        .Break(.Medium) => 3
+        .Break(.Small) => 4
+        .Crash => 5
+        .Return => 6
+        .Wave => 7
+        .Over => 8
+    }
+}
+
+priv fn gain(c: asteroids.game.Cue) -> f32 {
+    match c {
+        .Shot => 0.16
+        .Break(.Large) => 0.6
+        .Break(.Medium) => 0.45
+        .Break(.Small) => 0.34
+        .Crash => 0.8
+        .Return | .Wave => 0.22
+        .Over => 0.3
+    }
+}
+
+pub const CUES: [asteroids.game.Cue; 8] = [
+    asteroids.game.Cue.Shot, asteroids.game.Cue.Break(asteroids.game.Size.Large),
+    asteroids.game.Cue.Break(asteroids.game.Size.Medium), asteroids.game.Cue.Break(asteroids.game.Size.Small),
+    asteroids.game.Cue.Crash, asteroids.game.Cue.Return, asteroids.game.Cue.Wave, asteroids.game.Cue.Over,
+]
+
+/// Loads every sound. Call before `Speaker.open`.
+pub fn load() needs { Speaker } {
+    let _ = Speaker.load(ENGINE, engine())
+    for c in CUES { let _ = Speaker.load(slot(c), samples(c)) }
+}
+
+/// Plays what the game announced since the last frame, and sets the engine's volume.
+pub fn update(mut g: asteroids.game.Game) needs { Speaker } {
+    for c in g.cues {
+        // A slightly different pitch each time keeps repeats from sounding mechanical.
+        let vary = match c { .Shot | .Break(_) => 0.93 + 0.14 * g.rng.unit(), _ => 1.0 }
+        Speaker.play(slot(c), gain(c), vary)
+    }
+    g.cues.clear()
+    let on = g.phase is .Playing && g.ship.alive && g.ship.thrusting
+    Speaker.hum(if on { 0.3 } else { 0.0 })
+}
+
+pub fn samples(c: asteroids.game.Cue) -> Vec<f32> {
+    let out = match c {
+        .Shot => zap()
+        .Break(.Large) => boom(0.95, 900.0, 78.0)
+        .Break(.Medium) => boom(0.6, 1500.0, 115.0)
+        .Break(.Small) => boom(0.34, 2600.0, 180.0)
+        .Crash => boom(1.7, 1300.0, 52.0)
+        .Return => notes([523.25f32, 783.99], 0.09)
+        .Wave => notes([392.0f32, 523.25, 659.26], 0.11)
+        .Over => notes([392.0f32, 311.13, 261.63, 196.0], 0.2)
+    }
+    level(mut out)
+    out
+}
+
+priv fn count(seconds: f32) -> u64 { (seconds * RATE.to_f32()).to_u64() }
+priv fn noise(mut r: asteroids.game.Rng) -> f32 { r.unit() * 2.0 - 1.0 }
+/// How far a one-pole low-pass filter moves each sample for this cutoff.
+priv fn pole(hz: f32) -> f32 { 1.0 - std.f32.exp(0.0 - TAU * hz / RATE.to_f32()) }
+
+/// A falling tone with a little edge: the ship's gun.
+priv fn zap() -> Vec<f32> {
+    let n = count(0.16)
+    let out: Vec<f32> = Vec.with_capacity(n)
+    let phase: f32 = 0.0
+    for i in 0..n {
+        let t = i.to_f32() / n.to_f32()
+        phase += TAU * (220.0 + 1250.0 * (1.0 - t) * (1.0 - t)) / RATE.to_f32()
+        if phase > TAU { phase -= TAU }
+        let s = std.f32.sin(phase)
+        out.push((s + 0.35 * std.f32.sin(phase * 3.0)) * (1.0 - t) * (1.0 - t))
+    }
+    out
+}
+
+/// Noise that darkens as it fades, over a thump that drops in pitch.
+priv fn boom(seconds: f32, bright: f32, thump: f32) -> Vec<f32> {
+    let n = count(seconds)
+    let out: Vec<f32> = Vec.with_capacity(n)
+    let rng = asteroids.game.Rng.seeded(n)
+    let low: f32 = 0.0
+    let low2: f32 = 0.0
+    let phase: f32 = 0.0
+    for i in 0..n {
+        let t = i.to_f32() / n.to_f32()
+        let k = pole(bright * std.f32.exp(-3.2 * t) + 60.0)
+        low += (noise(mut rng) - low) * k
+        low2 += (low - low2) * k
+        phase += TAU * thump * (0.45 + 0.9 * std.f32.exp(-9.0 * t)) / RATE.to_f32()
+        if phase > TAU { phase -= TAU }
+        // The filter also makes dark noise quieter, so lift it back up.
+        let hiss = low2 * 0.9 / std.f32.sqrt(k)
+        out.push((hiss + 0.55 * std.f32.sin(phase)) * std.f32.exp(-4.2 * t))
+    }
+    out
+}
+
+priv fn notes(hz: [f32], each: f32) -> Vec<f32> {
+    let step = count(each)
+    let ring = count(each * 2.4)
+    let n = step * (hz.len() - 1) + ring
+    let out: Vec<f32> = Vec.with_capacity(n)
+    for _ in 0..n { out.push(0.0) }
+    for k in 0..hz.len() {
+        for i in 0..ring {
+            let at = i.to_f32() / RATE.to_f32()
+            let fade = std.f32.exp(-4.0 * i.to_f32() / ring.to_f32())
+            let w = TAU * hz[k] * at
+            out[step * k + i] += (std.f32.sin(w) + 0.25 * std.f32.sin(w * 2.0)) * fade
+        }
+    }
+    out
+}
+
+/// One second of low rumble whose end blends into its start, so it loops without a seam.
+pub fn engine() -> Vec<f32> {
+    let n = RATE
+    let blend = count(0.15)
+    let rng = asteroids.game.Rng.seeded(99)
+    let raw: Vec<f32> = Vec.with_capacity(n + blend)
+    let low: f32 = 0.0
+    let low2: f32 = 0.0
+    let k = pole(330.0)
+    for _ in 0..n + blend {
+        low += (noise(mut rng) - low) * k
+        low2 += (low - low2) * k
+        raw.push(low2)
+    }
+    let peak: f32 = 0.0
+    for i in 0..blend {
+        let t = i.to_f32() / blend.to_f32()
+        raw[i] = raw[i] * std.f32.sqrt(t) + raw[n + i] * std.f32.sqrt(1.0 - t)
+    }
+    raw.truncate(n)
+    for s in raw { peak = std.num.max(peak, s.abs()) }
+    for s in mut raw { s = s / peak }
+    raw
+}
+
+/// Scales to a peak of 1 and fades both ends to silence, so nothing clicks.
+priv fn level(mut out: Vec<f32>) {
+    let n = out.len()
+    let start = count(0.001)
+    let end = count(0.012)
+    for i in 0..start { out[i] = out[i] * i.to_f32() / start.to_f32() }
+    for i in 0..end { out[n - 1 - i] = out[n - 1 - i] * i.to_f32() / end.to_f32() }
+    let peak: f32 = 0.0
+    for s in out { peak = std.num.max(peak, s.abs()) }
+    for s in mut out { s = s / peak }
+}

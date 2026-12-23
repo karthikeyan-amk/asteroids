@@ -156,6 +156,6 @@ priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line
     v.col("panel", box) { mut v =>
         v.text("title", title, big)
         v.text("line", line, mid)
-        v.text("help", "←  → turn     ↑ thrust     Space fire     P pause     Esc quit", dim)
+        v.text("help", "←  → turn     ↑ thrust     Space fire     P pause     M mute     Esc quit", dim)
     }
 }

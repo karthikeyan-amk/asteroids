@@ -22,6 +22,8 @@ priv const SAFE_DIST: f32 = 190.0
 
 @derive(Copy, Eq, Show) pub enum Phase { Title, Playing, Paused, Over }
 @derive(Copy, Eq, Show) pub enum Size { Large, Medium, Small }
+/// Something the player should hear. The game only announces it; `sound.blood` plays it.
+@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over }
 @derive(Copy, Eq, Show) pub enum Control { Left, Right, Thrust, Fire }
 
 /// A small xorshift generator, so a seed always replays the same game.
@@ -97,6 +99,7 @@ pub struct Game {
     pub shots: Vec<Shot> = []
     pub particles: Vec<Particle> = []
     pub keys: Keys = Keys {}
+    pub cues: Vec<Cue> = []
     pub shake: f32 = 0.0
     pub time: f32 = 0.0
     pub rng: Rng = Rng {}
@@ -134,6 +137,7 @@ pub fn Game.start(mut g: Game) {
     g.rocks.clear()
     g.shots.clear()
     g.particles.clear()
+    g.cues.clear()
     g.keys = Keys {}
     g.tapped = false
     g.cooldown = 0.0
@@ -221,6 +225,7 @@ priv fn wrap_pos(p: V2, g_w: f32, g_h: f32, r: f32) -> V2 {
 
 priv fn next_wave(mut g: Game) {
     g.wave += 1
+    g.cues.push(.Wave)
     g.wave_wait = WAVE_GAP_S
     add_rocks(mut g, std.num.min(10, 3 + g.wave))
 }
@@ -297,7 +302,11 @@ priv fn steer(mut g: Game) {
     let s = g.ship
     if !s.alive {
         s.wait -= STEP
-        g.ship = if s.wait <= 0.0 { Ship { pos: center(g) } } else { s }
+        g.ship = s
+        if s.wait <= 0.0 {
+            g.ship = Ship { pos: center(g) }
+            g.cues.push(.Return)
+        }
         return
     }
     if g.keys.left { s.angle -= TURN * STEP }
@@ -330,6 +339,7 @@ priv fn fire(mut g: Game) {
     g.tapped = false
     g.cooldown = COOLDOWN
     let s = g.ship
+    g.cues.push(.Shot)
     g.shots.push(Shot {
         pos: s.pos.plus(V2.polar(s.angle, SHIP_R + 4.0))
         vel: s.vel.plus(V2.polar(s.angle, SHOT_SPEED))
@@ -363,6 +373,7 @@ priv fn break_rock(mut g: Game, j: u64) {
         .Small => (10, 2.0)
     }
     g.shake = std.num.max(g.shake, kick)
+    g.cues.push(.Break(r.size))
     burst(mut g, r.pos, n, 190.0, 0.8, 0)
     if smaller(r.size) is .Some(next) {
         add_rock(mut g, r.pos, next)
@@ -380,11 +391,15 @@ priv fn crash(mut g: Game) {
         g.ship.thrusting = false
         g.ship.wait = RESPAWN_S
         g.shake = 14.0
+        g.cues.push(.Crash)
         burst(mut g, s.pos, 60, 280.0, 1.3, 2)
         break_rock(mut g, j)
         g.rocks.retain { r => !r.dead }
         g.lives -= 1
-        if g.lives == 0 { g.phase = .Over }
+        if g.lives == 0 {
+            g.phase = .Over
+            g.cues.push(.Over)
+        }
         return
     }
 }

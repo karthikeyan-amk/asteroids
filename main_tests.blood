@@ -27,6 +27,16 @@ test "arrow keys and Space reach the ship, and P pauses" {
     assert a.game.phase == .Paused && !a.game.keys.thrust
 }
 
+test "M mutes and unmutes without pausing" {
+    let a = App { game: asteroids.game.Game.new(W, H, 3) }
+    let w = opened(mut a)
+    w.input_with(mut a, .Key { key: .Enter }, draw, on)
+    w.input_with(mut a, .Key { key: .Char { ch: 'm' } }, draw, on)
+    assert a.muted && a.game.phase == .Playing
+    w.input_with(mut a, .Key { key: .Char { ch: 'm' } }, draw, on)
+    assert !a.muted
+}
+
 test "a key-up releases its control, and repeats are ignored" {
     assert reply(.KeyUp { key: .Left }) is .Send(.Press { control: .Left, down: false })
     assert reply(.Key { key: .Space, repeat: true }) is .Take

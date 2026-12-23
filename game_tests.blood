@@ -162,3 +162,23 @@ test "particles never pass their cap" {
     for _ in 0..30u64 { burst(mut g, V2 {}, 60, 100.0, 1.0, 0) }
     assert g.particles.len() == MAX_PARTICLES
 }
+
+test "the game announces a shot, a break and a crash" {
+    let g = playing()
+    g.cues.clear()
+    g.press(.Fire, true)
+    g.step()
+    assert g.cues.len() == 1 && g.cues[0] == .Shot
+    g.press(.Fire, false)
+    g.cues.clear()
+    g.shots.clear()
+    g.rocks.push(rock_at(480.0, 320.0, .Small))
+    g.step()
+    assert g.cues.contains(.Crash) && g.cues.contains(.Break(.Small)) && !g.cues.contains(.Over)
+}
+
+test "the title screen is silent" {
+    let g = Game.new(960.0, 640.0, 7)
+    run(mut g, 600)
+    assert g.cues.is_empty()
+}

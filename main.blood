@@ -4,10 +4,10 @@ namespace asteroids
 const W: f32 = 960.0
 const H: f32 = 640.0
 
-@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Pause, Enter, Blur, Quit }
+@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Pause, Enter, Mute, Blur, Quit }
 
 /// The game, and whether it is playing itself.
-struct App { game: asteroids.game.Game, demo: bool = false }
+struct App { game: asteroids.game.Game, demo: bool = false, muted: bool = false }
 
 fn control_for(key: ui.KeyIn) -> Option<asteroids.game.Control> {
     match key {
@@ -29,7 +29,9 @@ fn reply(kind: ui.InputKind) -> ui.Reply<Msg> {
             match key {
                 .Enter => .Send(.Enter)
                 .Escape => .Send(.Quit)
-                .Char { ch } => if ch == 'p' || ch == 'P' { .Send(.Pause) } else { .Pass }
+                .Char { ch } => if ch == 'p' || ch == 'P' { .Send(.Pause) }
+                    else if ch == 'm' || ch == 'M' { .Send(.Mute) }
+                    else { .Pass }
                 _ => .Pass
             }
         }
@@ -52,6 +54,7 @@ fn on(mut a: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Press { control, down } => a.game.press(control, down)
         .Pause => a.game.toggle_pause()
         .Enter => a.game.enter()
+        .Mute => a.muted = !a.muted
         .Blur => if !a.demo { a.game.lose_focus() }
         .Quit => cmds.quit()
     }
@@ -71,9 +74,9 @@ fn autopilot(mut g: asteroids.game.Game) {
 fn millis(ns: u64) -> f64 { ns.to_f64() / 1_000_000.0 }
 fn seconds(ns: u64) -> f32 { (ns.to_f64() / 1_000_000_000.0).to_f32() }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } { provide { ui.WindowHost } { play() } }
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } { provide { ui.WindowHost, asteroids.sound.Speaker } { play() } }
 
-fn play() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Stdio } {
+fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std.sys.Stdio } {
     let bench = std.os.args().contains("--bench")
     let demo = bench || std.os.args().contains("--demo")
     let offscreen = std.os.args().contains("--headless-render")
@@ -84,7 +87,15 @@ fn play() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Stdio } {
     }
     defer sh.close()
     let w = ui.Scene.new<Msg>(W, H)
-    let app = App { game: asteroids.game.Game.new(W, H, ui.WindowHost.now_ns() + 1), demo }
+    let app = App { game: asteroids.game.Game.new(W, H, ui.WindowHost.now_ns() + 1), demo, muted: bench }
+    // The game plays on in silence when there is no sound device.
+    if !offscreen {
+        asteroids.sound.load()
+        if asteroids.sound.Speaker.open(asteroids.sound.RATE.to_f64()) < 0 {
+            std.sys.Stdio.eprintln("asteroids: no sound device, playing without sound")
+        }
+    }
+    defer asteroids.sound.Speaker.close()
     let none = ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }
     let ev = std.buf.filled<ui.engine.HostEvent>(32, none)
     let root = ui.key("root")
@@ -112,6 +123,8 @@ fn play() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Stdio } {
         let vp = w.vp()
         app.game.resize(vp.w, vp.h)
         app.game.advance(seconds(gap))
+        asteroids.sound.Speaker.master(if app.muted { 0.0 } else { 1.0 })
+        asteroids.sound.update(mut app.game)
     }
     if bench { report(move gaps) }
     0

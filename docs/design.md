@@ -3,13 +3,14 @@
 **Goal:** a small native Mac asteroid shooter in Blood, made for fun and to try the language.
 
 ## Rules
-- Left/Right turn, Up thrusts, Space fires, P pauses, Enter starts or restarts, Esc quits.
+- Left/Right turn, Up thrusts, Space fires, P pauses, M mutes, Enter starts or restarts, Esc quits.
 - The ship drifts. Everything wraps round the window edges.
 - Large rocks split into two medium, medium into two small. Scores: 20, 50, 100.
 - Three lives. After a crash the ship returns in the centre with 2.5 s of protection.
 - Wave n starts with 3 + n rocks, at most 10. Rocks never appear on top of the ship.
 - Look: glowing outlines on near-black, engine flame, particles, screen shake, twinkling stars.
-- Not in this version: sound, saved high scores, enemy ships.
+- Sound: shots, breaking rocks, crashes, the engine, and short tunes for a new wave, a new ship and game over.
+- Not in this version: saved high scores, enemy ships.
 
 ## Approaches
 - **Native `ui` window (chosen):** smooth vector drawing, and it reports key releases.
@@ -19,8 +20,10 @@
 - `game.blood`: all rules. No window, clock or drawing, so tests can run it.
 - `draw.blood`: turns a `Game` into canvases and text. One canvas holds 256 strokes, so rocks
   are drawn 8 to a canvas and particles are capped.
+- `sound.blood`: makes every effect in code. The game only announces events (`Cue`), so its rules stay testable.
+- `sound.c`: Blood has no audio output, so this mixes and plays the effects through macOS. It takes no locks.
 - `main.blood`: the window, the loop and the keys.
-- `game_tests.blood`, `main_tests.blood`: tests for the rules, and for keys going through the UI.
+- `game_tests.blood`, `main_tests.blood`, `sound_tests.blood`: tests for the rules, keys and sound.
 
 `./asteroids --demo` plays by itself. `--bench` does so for 10 seconds and prints frame timing.
 
