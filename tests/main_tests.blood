@@ -159,12 +159,26 @@ test "clicking picks automatic or Space-key shooting, and F no longer changes it
     assert !a.game.auto_fire && a.game.phase == .Paused
 }
 
-test "the shooting choice is remembered, and starts as automatic" {
+test "options start as automatic with sound, and come back in the next game" {
     provide { std.sys.MemFs } {
-        assert asteroids.save.load_auto("/saves")
-        asteroids.save.store_auto("/saves", false)
-        assert !asteroids.save.load_auto("/saves")
-        asteroids.save.store_auto("/saves", true)
-        assert asteroids.save.load_auto("/saves")
+        let first = App { game: asteroids.game.Game.new(W, H, 3) }
+        recall(mut first, "/saves")
+        assert first.game.auto_fire && !first.muted
+        let w = opened(mut first)
+        let was = (true, false)
+        click(mut w, mut first, option("shooting", "b"))
+        click(mut w, mut first, option("sound", "b"))
+        was = remember(first, "/saves", was)
+
+        let second = App { game: asteroids.game.Game.new(W, H, 3) }
+        recall(mut second, "/saves")
+        assert !second.game.auto_fire && second.muted
+
+        // Changing one option leaves the other as it was.
+        click(mut w, mut first, option("sound", "a"))
+        was = remember(first, "/saves", was)
+        let third = App { game: asteroids.game.Game.new(W, H, 3) }
+        recall(mut third, "/saves")
+        assert !third.game.auto_fire && !third.muted
     }
 }

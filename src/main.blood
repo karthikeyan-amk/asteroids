@@ -67,7 +67,7 @@ fn reply(kind: ui.InputKind) -> ui.Reply<Msg> {
 
 fn draw(a: App, mut v: ui.View<Msg>) {
     let bg = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x05060F, 1.0)) })
-    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v => 
+    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
         let act = asteroids.menu.Actions<Msg> {
             play: .Enter, auto: .AutoFire { on: true }, manual: .AutoFire { on: false }
             sound: .Sound { on: true }, silent: .Sound { on: false }
@@ -92,6 +92,20 @@ fn on(mut a: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Quit => cmds.quit()
     }
     move cmds
+}
+
+/// Brings back the options from the last game.
+fn recall(mut a: App, dir: str) needs { std.sys.Fs } {
+    a.game.auto_fire = asteroids.save.load_auto(dir)
+    a.muted = asteroids.save.load_muted(dir)
+}
+
+/// Saves each option that differs from `was`, which is (automatic, muted), and returns the new pair.
+fn remember(a: App, dir: str, was: (bool, bool)) -> (bool, bool) needs { std.sys.Fs } {
+    let (auto, muted) = was
+    if a.game.auto_fire != auto { asteroids.save.store_auto(dir, a.game.auto_fire) }
+    if a.muted != muted { asteroids.save.store_muted(dir, a.muted) }
+    (a.game.auto_fire, a.muted)
 }
 
 /// Plays by itself: turn steadily, thrust in bursts, keep firing.
@@ -124,10 +138,13 @@ fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std
     // A game that plays itself neither shows nor changes the player's best score.
     let home = if demo { "" } else { std.sys.Env.var("HOME") ?? "" }
     let saves = asteroids.save.folder(home)
-    if home != "" { app.game.best = asteroids.save.load(saves) }
-    app.game.auto_fire = home == "" || asteroids.save.load_auto(saves)
+    app.game.auto_fire = true
+    if home != "" {
+        app.game.best = asteroids.save.load(saves)
+        recall(mut app, saves)
+    }
     let saved = app.game.best
-    let saved_auto = app.game.auto_fire
+    let options = (app.game.auto_fire, app.muted)
     // The game plays on in silence when there is no sound device.
     if !offscreen {
         asteroids.sound.load()
@@ -165,10 +182,7 @@ fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std
         app.game.advance(seconds(gap))
         asteroids.sound.Speaker.master(if app.muted { 0.0 } else { 1.0 })
         asteroids.sound.update(mut app.game)
-        if home != "" && app.game.auto_fire != saved_auto {
-            saved_auto = app.game.auto_fire
-            asteroids.save.store_auto(saves, saved_auto)
-        }
+        if home != "" { options = remember(app, saves, options) }
         if home != "" && app.game.best > saved && !(app.game.phase is .Playing && open) {
             saved = app.game.best
             asteroids.save.store(saves, saved)

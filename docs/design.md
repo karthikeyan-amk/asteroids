@@ -25,7 +25,7 @@
   are drawn 8 to a canvas and particles are capped.
 - `src/sound.blood`: makes every effect in code. The game only announces events (`Cue`), so its rules stay testable.
 - `src/sound.c`: Blood has no audio output, so this mixes and plays the effects through macOS. It takes no locks.
-- `src/save.blood`: the best score, in `~/Library/Application Support/Asteroids/best.txt`. Self-play never saves.
+- `src/save.blood`: the best score and the shooting and sound options, in `~/Library/Application Support/Asteroids/`. Self-play never saves.
 - `tools/`: draws the icon, and builds the app and its zip.
 - `src/main.blood`: the window, the loop and the keys.
 - `tests/`: tests for the rules, keys and sound.

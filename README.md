@@ -31,7 +31,7 @@ You only need step 3 once. If you'd rather not, you can [build it yourself](#bui
 | M | Mute or unmute |
 | Esc | Quit |
 
-The ship shoots by itself. To shoot with Space instead, click **SPACE** under Options on the title, pause or game-over screen. You can turn the sound off there too. The game remembers how you shoot.
+The ship shoots by itself. To shoot with Space instead, click **SPACE** under Options on the title, pause or game-over screen. You can turn the sound off there too. The game remembers both choices.
 
 The game pauses by itself when you switch to another window.
 
@@ -69,7 +69,7 @@ blood build asteroids.main -o ./asteroids
 ./asteroids
 ```
 
-To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.5`.
+To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.6`.
 
 ## Code
 
@@ -80,7 +80,7 @@ To watch the game play itself, run `./asteroids --demo`. To make the app and its
 | [`src/menu.blood`](src/menu.blood) | The title, pause and game-over screens |
 | [`src/sound.blood`](src/sound.blood) | The sound effects, all generated in code |
 | [`src/sound.c`](src/sound.c) | A small mixer that plays them through macOS |
-| [`src/save.blood`](src/save.blood) | The saved best score |
+| [`src/save.blood`](src/save.blood) | The saved best score and options |
 | [`src/main.blood`](src/main.blood) | The window, the game loop and the keys |
 | [`docs/design.md`](docs/design.md) | The design note |
 

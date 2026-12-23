@@ -2,7 +2,7 @@
 namespace asteroids.draw
 
 /// Shown at the bottom of the window. `tools/package.sh` checks that it matches the release.
-pub const VERSION: str = "1.0.5"
+pub const VERSION: str = "1.0.6"
 
 /// A canvas holds 256 strokes and a rock takes 30 (ten edges, three strokes each).
 priv const ROCKS_PER_CANVAS: u64 = 8
