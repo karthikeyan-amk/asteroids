@@ -2,7 +2,7 @@
 namespace asteroids.draw
 
 /// Shown at the bottom of the window. `tools/package.sh` checks that it matches the release.
-pub const VERSION: str = "1.0.3"
+pub const VERSION: str = "1.0.4"
 
 /// A canvas holds 256 strokes and a rock takes 30 (ten edges, three strokes each).
 priv const ROCKS_PER_CANVAS: u64 = 8
@@ -183,8 +183,8 @@ priv fn shake_offset(g: asteroids.game.Game) -> asteroids.game.V2 {
     }
 }
 
-/// Draws one frame. Keys arrive at the "root" node, which `keys` turns into messages.
-pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
+/// Draws one frame. `auto` and `manual` are what the two shooting buttons send.
+pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, move auto: Msg, move manual: Msg) {
     let size = ui.Size { w: g.w, h: g.h }
     let off = shake_offset(g)
     v.canvas("stars", size) { mut c, _ => stars(mut c, g.w, g.h) }
@@ -203,22 +203,25 @@ pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
     if !(g.phase is .Title) { hud(g, mut v) }
     let small = v.style(text_style(12.0, ui.FACE_REGULAR, 0x8C9AC8, 0.8))
     v.col("version_line", ui.Box { h: .Fixed(g.h), pad: ui.Insets.xy(24.0, 14.0), align: .Center, justify: .End }) { mut v =>
-        v.text("version", "Version $VERSION", small)
+        v.text("version", "Version $VERSION   ·   Shooting: ${if g.auto_fire { "automatic" } else { "Space key" }}", small)
     }
-    match g.phase {
-        .Title => panel(g, mut v, "ASTEROIDS", if g.best > 0 { "Press Enter to start   ·   Best ${g.best}" } else { "Press Enter to start" })
-        .Paused => panel(g, mut v, "PAUSED", "Press P or Enter to resume")
+    let (title, line): (str, str) = match g.phase {
+        .Title => ("ASTEROIDS", if g.best > 0 { "Press Enter to start   ·   Best ${g.best}" } else { "Press Enter to start" })
+        .Paused => ("PAUSED", "Press P or Enter to resume")
         .Over => if g.record {
-            panel(g, mut v, "NEW BEST", "Score ${g.score}   ·   Enter to play again")
+            ("NEW BEST", "Score ${g.score}   ·   Press Enter to play again")
         } else {
-            panel(g, mut v, "GAME OVER", "Score ${g.score}   ·   Best ${g.best}   ·   Enter to play again")
+            ("GAME OVER", "Score ${g.score}   ·   Best ${g.best}   ·   Enter to play again")
         }
-        .Playing => if g.banner > 0.0 {
-            let alpha = ui.clamp01(g.banner / 0.5)
-            let st = v.style(text_style(40.0, ui.FACE_BOLD, 0xEAF0FF, alpha))
-            v.col("banner", ui.Box { h: .Fixed(g.h * 0.55), align: .Center, justify: .Center }) { mut v => v.text("banner_text", "WAVE ${g.wave}", st) }
+        .Playing => {
+            if g.banner > 0.0 {
+                let st = v.style(text_style(40.0, ui.FACE_BOLD, 0xEAF0FF, ui.clamp01(g.banner / 0.5)))
+                v.col("banner", ui.Box { h: .Fixed(g.h * 0.55), align: .Center, justify: .Center }) { mut v => v.text("banner_text", "WAVE ${g.wave}", st) }
+            }
+            return
         }
     }
+    panel(g, mut v, title, line, move auto, move manual)
 }
 
 priv fn text_style(size_pt: f32, face: u8, rgb: u32, alpha: f32) -> ui.Style {
@@ -251,7 +254,15 @@ priv fn power<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: asteroids.game.
     v.text(key, "     $label", st)
 }
 
-priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line: str) {
+/// One of the two shooting choices. The chosen one is filled in.
+priv fn choice<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, move msg: Msg) {
+    let ink = ui.Color.from_rgb(if chosen { 0x05060F } else { 0x7CF5E6 }, 1.0)
+    let back = ui.Color.from_rgb(0x7CF5E6, if chosen { 1.0 } else { 0.12 })
+    let st = v.style(ui.Style { font: ui.Font.sized(14.0, ui.FACE_MEDIUM), color: .Some(ink), bg: .Some(back), radius: 8.0, pad: ui.Insets.xy(16.0, 8.0) })
+    v.button_styled(key, label, st, move msg)
+}
+
+priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line: str, move auto: Msg, move manual: Msg) {
     let big = v.style(text_style(54.0, ui.FACE_BOLD, 0xEAF0FF, 1.0))
     let mid = v.style(text_style(17.0, ui.FACE_MEDIUM, 0x7CF5E6, 1.0))
     let dim = v.style(text_style(13.0, ui.FACE_REGULAR, 0x8C9AC8, 1.0))
@@ -259,7 +270,12 @@ priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line
     v.col("panel", box) { mut v =>
         v.text("title", title, big)
         v.text("line", line, mid)
-        v.text("help", "←  → or A D turn     ↑ or W thrust     Space fire     ↓ or S hyperspace", dim)
-        v.text("help2", "F auto-fire on or off     P pause     M mute     Esc quit", dim)
+        v.row("modes", ui.Box { w: .Hug, align: .Center, gap: 10.0, pad: ui.Insets.xy(0.0, 8.0) }) { mut v =>
+            v.text("modes_label", "Shooting", dim)
+            choice(mut v, "auto", "Automatic", g.auto_fire, move auto)
+            choice(mut v, "manual", "Space key", !g.auto_fire, move manual)
+        }
+        v.text("help", "←  → or A D turn     ↑ or W thrust     ↓ or S hyperspace", dim)
+        v.text("help2", "P pause     M mute     Esc quit", dim)
     }
 }

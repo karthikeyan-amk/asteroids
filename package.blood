@@ -1,6 +1,6 @@
 Package {
     name: "asteroids"
-    version: "1.0.3"
+    version: "1.0.4"
     entry: "asteroids.main"
     // The sound mixer is a small C file, because Blood has no audio output of its own.
     ffi: Ffi {

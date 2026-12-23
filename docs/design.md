@@ -3,7 +3,7 @@
 **Goal:** a small native Mac asteroid shooter in Blood, made for fun and to try the language.
 
 ## Rules
-- Left/Right or A/D turn, Up or W thrusts, Down or S jumps through hyperspace, the ship fires by itself (F switches that off, then Space fires), P pauses, M mutes, Enter starts or restarts, Esc quits.
+- Left/Right or A/D turn, Up or W thrusts, Down or S jumps through hyperspace, the ship fires by itself or with Space (buttons on the title, pause and game-over screens choose, and the choice is saved), P pauses, M mutes, Enter starts or restarts, Esc quits.
 - The ship drifts. Everything wraps round the window edges.
 - Large rocks split into two medium, medium into two small. Scores: 20, 50, 100.
 - Three lives. After a crash the ship returns in the centre with 3 s of protection. A hit needs the ship to be inside the rock's drawn outline, and holds the picture for 0.16 s so the player sees it.

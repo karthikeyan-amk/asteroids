@@ -24,13 +24,14 @@ You only need step 3 once. If you'd rather not, you can [build it yourself](#bui
 |---|---|
 | ← → or A D | Turn |
 | ↑ or W | Thrust |
-| F | Turn auto-fire on or off (it starts on) |
-| Space | Fire, when auto-fire is off (hold to keep firing) |
+| Space | Fire, when shooting is set to **Space key** (hold to keep firing) |
 | ↓ or S | Hyperspace: jump to a clear spot (recharges in 5 seconds) |
 | P | Pause or resume |
 | Enter | Start, resume or play again |
 | M | Mute or unmute |
 | Esc | Quit |
+
+The ship shoots by itself. To shoot with Space instead, click **Space key** on the title, pause or game-over screen. The game remembers your choice.
 
 The game pauses by itself when you switch to another window.
 
@@ -68,7 +69,7 @@ blood build asteroids.main -o ./asteroids
 ./asteroids
 ```
 
-To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.3`.
+To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.4`.
 
 ## Code
 

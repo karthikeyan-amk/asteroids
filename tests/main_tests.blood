@@ -103,16 +103,46 @@ test "W, A and D steer until released, with Caps Lock too, and S jumps" {
     }
 }
 
-test "F switches auto-fire, and a new game keeps the choice" {
+/// Presses and releases the mouse in the middle of a shooting button.
+priv fn click(mut w: ui.Scene<Msg>, mut a: App, key: str) {
+    let sh = ui.FakeShell {}
+    w.invalidate()
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    let id = ui.key("root").child("panel").child("modes").child(key)
+    assert w.slab.v.decl.find(id) is .Some(_)
+    assert w.slab.shown.find(id) is .Some(_)
+    let .Some(r) = w.rect_of(id) else { assert false; return }
+    assert r.w > 40.0 && r.h > 20.0
+    let (x, y) = (r.x + r.w * 0.5, r.y + r.h * 0.5)
+    w.input_with(mut a, .Move { x, y }, draw, on)
+    w.input_with(mut a, .Down { x, y }, draw, on)
+    w.input_with(mut a, .Up { x, y }, draw, on)
+}
+
+test "clicking picks automatic or Space-key shooting, and F no longer changes it" {
     let a = App { game: asteroids.game.Game.new(W, H, 3) }
     let w = opened(mut a)
-    provide { ui.WindowHost } {
-        typed(mut w, mut a, 'f')
-        assert a.game.auto_fire
-        a.game.start()
-        assert a.game.auto_fire
-        released(mut w, mut a, 'f')
-        typed(mut w, mut a, 'f')
-        assert !a.game.auto_fire
+    click(mut w, mut a, "auto")
+    assert a.game.auto_fire && a.game.phase == .Title
+    click(mut w, mut a, "manual")
+    assert !a.game.auto_fire
+    click(mut w, mut a, "auto")
+    w.input_with(mut a, .Focus { id: ui.key("root") }, draw, on)
+    w.input_with(mut a, .Key { key: .Enter }, draw, on)
+    assert a.game.phase == .Playing && a.game.auto_fire
+    provide { ui.WindowHost } { typed(mut w, mut a, 'f') }
+    assert a.game.auto_fire
+    a.game.toggle_pause()
+    click(mut w, mut a, "manual")
+    assert !a.game.auto_fire && a.game.phase == .Paused
+}
+
+test "the shooting choice is remembered, and starts as automatic" {
+    provide { std.sys.MemFs } {
+        assert asteroids.save.load_auto("/saves")
+        asteroids.save.store_auto("/saves", false)
+        assert !asteroids.save.load_auto("/saves")
+        asteroids.save.store_auto("/saves", true)
+        assert asteroids.save.load_auto("/saves")
     }
 }

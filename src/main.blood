@@ -4,7 +4,7 @@ namespace asteroids
 const W: f32 = 960.0
 const H: f32 = 640.0
 
-@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Letter { ch: u32, down: bool }, Jump, Enter, Blur, Quit }
+@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Letter { ch: u32, down: bool }, AutoFire { on: bool }, Jump, Enter, Blur, Quit }
 
 /// The game, and whether it is playing itself.
 struct App { game: asteroids.game.Game, demo: bool = false, muted: bool = false, letters: Vec<u32> = [] }
@@ -32,7 +32,6 @@ fn letter(mut a: App, ch: u32, down: bool) {
         'w' => a.game.press(.Thrust, down)
         's' => if down { a.game.jump() }
         'p' => if down { a.game.toggle_pause() }
-        'f' => if down { a.game.auto_fire = !a.game.auto_fire }
         'm' => if down { a.muted = !a.muted }
         _ => {}
     }
@@ -68,7 +67,7 @@ fn reply(kind: ui.InputKind) -> ui.Reply<Msg> {
 
 fn draw(a: App, mut v: ui.View<Msg>) {
     let bg = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x05060F, 1.0)) })
-    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v => asteroids.draw.frame(a.game, mut v) }
+    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v => asteroids.draw.frame(a.game, mut v, .AutoFire { on: true }, .AutoFire { on: false }) }
     v.on_input { move e => reply(e.kind) }
 }
 
@@ -76,6 +75,7 @@ fn on(mut a: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match msg {
         .Press { control, down } => a.game.press(control, down)
         .Letter { ch, down } => letter(mut a, ch, down)
+        .AutoFire { on } => a.game.auto_fire = on
         .Jump => a.game.jump()
         .Enter => a.game.enter()
         .Blur => {
@@ -114,12 +114,13 @@ fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std
     defer sh.close()
     let w = ui.Scene.new<Msg>(W, H)
     let app = App { game: asteroids.game.Game.new(W, H, ui.WindowHost.now_ns() + 1), demo, muted: bench }
-    app.game.auto_fire = true
     // A game that plays itself neither shows nor changes the player's best score.
     let home = if demo { "" } else { std.sys.Env.var("HOME") ?? "" }
     let saves = asteroids.save.folder(home)
     if home != "" { app.game.best = asteroids.save.load(saves) }
+    app.game.auto_fire = home == "" || asteroids.save.load_auto(saves)
     let saved = app.game.best
+    let saved_auto = app.game.auto_fire
     // The game plays on in silence when there is no sound device.
     if !offscreen {
         asteroids.sound.load()
@@ -157,6 +158,10 @@ fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std
         app.game.advance(seconds(gap))
         asteroids.sound.Speaker.master(if app.muted { 0.0 } else { 1.0 })
         asteroids.sound.update(mut app.game)
+        if home != "" && app.game.auto_fire != saved_auto {
+            saved_auto = app.game.auto_fire
+            asteroids.save.store_auto(saves, saved_auto)
+        }
         if home != "" && app.game.best > saved && !(app.game.phase is .Playing && open) {
             saved = app.game.best
             asteroids.save.store(saves, saved)

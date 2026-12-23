@@ -1,4 +1,4 @@
-/// Keeps the best score between games, in the player's Application Support folder.
+/// Keeps the best score and the shooting choice between games, in the player's Application Support folder.
 namespace asteroids.save
 
 pub fn folder(home: str) -> str { "$home/Library/Application Support/Asteroids" }
@@ -20,8 +20,19 @@ pub fn parse(text: str) -> u64 {
     n
 }
 
+/// Whether shooting is automatic, which it is until the player chooses otherwise.
+pub fn load_auto(dir: str) -> bool needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("$dir/shooting.txt") catch { _ => return true }
+    text.trim() != "manual"
+}
+
+pub fn store(dir: str, best: u64) needs { std.sys.Fs } { write(dir, "best.txt", "$best\n") }
+pub fn store_auto(dir: str, on: bool) needs { std.sys.Fs } {
+    write(dir, "shooting.txt", if on { "automatic\n" } else { "manual\n" })
+}
+
 /// Saves quietly: a full or read-only disk must not stop the game.
-pub fn store(dir: str, best: u64) needs { std.sys.Fs } {
+priv fn write(dir: str, file: str, text: str) needs { std.sys.Fs } {
     std.sys.Fs.create_dir_mode(dir, 493) catch { _ => {} }
-    std.sys.Fs.write("$dir/best.txt", std.bytes.of_str("$best\n")) catch { _ => {} }
+    std.sys.Fs.write("$dir/$file", std.bytes.of_str(text)) catch { _ => {} }
 }
