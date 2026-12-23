@@ -4,7 +4,7 @@ namespace asteroids
 const W: f32 = 960.0
 const H: f32 = 640.0
 
-@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Pause, Enter, Mute, Blur, Quit }
+@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Jump, Pause, Enter, Mute, Blur, Quit }
 
 /// The game, and whether it is playing itself.
 struct App { game: asteroids.game.Game, demo: bool = false, muted: bool = false }
@@ -34,9 +34,11 @@ fn reply(kind: ui.InputKind) -> ui.Reply<Msg> {
             if repeat { return .Pass }
             match key {
                 .Enter => .Send(.Enter)
+                .Down => .Send(.Jump)
                 .Escape => .Send(.Quit)
                 .Char { ch } => if ch == 'p' || ch == 'P' { .Send(.Pause) }
                     else if ch == 'm' || ch == 'M' { .Send(.Mute) }
+                    else if ch == 's' || ch == 'S' { .Send(.Jump) }
                     else { .Pass }
                 _ => .Pass
             }
@@ -58,6 +60,7 @@ fn draw(a: App, mut v: ui.View<Msg>) {
 fn on(mut a: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match msg {
         .Press { control, down } => a.game.press(control, down)
+        .Jump => a.game.jump()
         .Pause => a.game.toggle_pause()
         .Enter => a.game.enter()
         .Mute => a.muted = !a.muted

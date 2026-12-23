@@ -187,7 +187,11 @@ pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
         } else {
             panel(g, mut v, "GAME OVER", "Score ${g.score}   ·   Best ${g.best}   ·   Enter to play again")
         }
-        .Playing => {}
+        .Playing => if g.banner > 0.0 {
+            let alpha = ui.clamp01(g.banner / 0.5)
+            let st = v.style(text_style(40.0, ui.FACE_BOLD, 0xEAF0FF, alpha))
+            v.col("banner", ui.Box { h: .Fixed(g.h * 0.55), align: .Center, justify: .Center }) { mut v => v.text("banner_text", "WAVE ${g.wave}", st) }
+        }
     }
 }
 
@@ -202,6 +206,7 @@ priv fn hud<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
         v.text("score", "${g.score}", num)
         v.space()
         v.text("wave", "Wave ${g.wave}", dim)
+        if g.combo() > 1 { power(mut v, "combo", "Combo ×${g.combo()}", .Triple) }
         if g.triple > 0.0 { power(mut v, "triple", "Triple ${g.triple.to_u64() + 1}", .Triple) }
         if g.rapid > 0.0 { power(mut v, "rapid", "Rapid ${g.rapid.to_u64() + 1}", .Rapid) }
         if g.shield { power(mut v, "shield", "Shield", .Shield) }
@@ -228,6 +233,7 @@ priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line
     v.col("panel", box) { mut v =>
         v.text("title", title, big)
         v.text("line", line, mid)
-        v.text("help", "←  → or A D turn     ↑ or W thrust     Space fire     P pause     M mute     Esc quit", dim)
+        v.text("help", "←  → or A D turn     ↑ or W thrust     Space fire     ↓ or S hyperspace", dim)
+        v.text("help2", "P pause     M mute     Esc quit", dim)
     }
 }

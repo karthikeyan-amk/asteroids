@@ -276,3 +276,28 @@ test "beating the best score is remembered, and a new game starts fresh" {
     g.start()
     assert !g.record && g.best == 80
 }
+
+test "quick hits raise the combo, and a pause or a crash ends it" {
+    let g = playing()
+    for _ in 0..4u64 { count_hit(mut g) }
+    assert g.combo() == 2
+    for _ in 0..40u64 { count_hit(mut g) }
+    assert g.combo() == MAX_COMBO
+    run(mut g, 250)
+    assert g.combo() == 1
+    for _ in 0..4u64 { count_hit(mut g) }
+    lose_ship(mut g)
+    assert g.combo() == 1
+}
+
+test "hyperspace moves the ship away from rocks, then has to recharge" {
+    let g = playing()
+    for i in 0..5u64 { g.rocks.push(rock_at(440.0 + 20.0 * i.to_f32(), 320.0, .Large)) }
+    let from = g.ship.pos
+    g.jump()
+    assert g.ship.pos.dist2(from) > 100.0 * 100.0
+    for r in g.rocks { assert r.pos.dist2(g.ship.pos) > 70.0 * 70.0 }
+    let at = g.ship.pos
+    g.jump()
+    assert g.ship.pos.dist2(at) == 0.0
+}

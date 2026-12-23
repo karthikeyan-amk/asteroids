@@ -27,6 +27,12 @@ pub const POWER_S: f32 = 9.0
 pub const PICKUP_R: f32 = 13.0
 priv const PICKUP_LIFE: f32 = 10.0
 priv const DROP_CHANCE: f32 = 0.09
+/// Hits closer together than this keep a combo going.
+pub const COMBO_S: f32 = 2.0
+pub const MAX_COMBO: u64 = 5
+priv const HITS_PER_LEVEL: u64 = 4
+pub const JUMP_S: f32 = 5.0
+pub const BANNER_S: f32 = 1.6
 priv const SAUCER_GAP_S: f32 = 15.0
 priv const BOLT_SPEED: f32 = 290.0
 priv const BOLT_LIFE: f32 = 2.0
@@ -36,7 +42,7 @@ priv const HUNTER_SCORE: u64 = 4000
 @derive(Copy, Eq, Show) pub enum Phase { Title, Playing, Paused, Over }
 @derive(Copy, Eq, Show) pub enum Size { Large, Medium, Small }
 /// Something the player should hear. The game only announces it; `sound.blood` plays it.
-@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife, Power, ShieldHit }
+@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife, Power, ShieldHit, Jump }
 @derive(Copy, Eq, Show) pub enum Control { Left, Right, Thrust, Fire }
 
 /// A small xorshift generator, so a seed always replays the same game.
@@ -130,6 +136,11 @@ pub struct Game {
     pub saucer: Saucer = Saucer {}
     pub bolts: Vec<Shot> = []
     pub pickups: Vec<Pickup> = []
+    /// Hits in the current combo, and how long it has left.
+    pub hits: u64 = 0
+    pub combo_left: f32 = 0.0
+    pub jump_wait: f32 = 0.0
+    pub banner: f32 = 0.0
     pub shield: bool = false
     pub triple: f32 = 0.0
     pub rapid: f32 = 0.0
@@ -177,6 +188,9 @@ pub fn Game.start(mut g: Game) {
     g.particles.clear()
     g.bolts.clear()
     g.pickups.clear()
+    g.hits = 0
+    g.combo_left = 0.0
+    g.jump_wait = 0.0
     g.record = false
     drop_powers(mut g)
     g.saucer = Saucer {}
@@ -248,6 +262,10 @@ pub fn Game.step(mut g: Game) {
     move_rocks(mut g)
     move_particles(mut g)
     if !(g.phase is .Playing) { return }
+    g.banner = std.num.max(0.0, g.banner - STEP)
+    g.jump_wait = std.num.max(0.0, g.jump_wait - STEP)
+    g.combo_left = std.num.max(0.0, g.combo_left - STEP)
+    if g.combo_left <= 0.0 { g.hits = 0 }
     steer(mut g)
     fire(mut g)
     move_shots(mut g)
@@ -273,6 +291,7 @@ priv fn wrap_pos(p: V2, g_w: f32, g_h: f32, r: f32) -> V2 {
 priv fn next_wave(mut g: Game) {
     g.wave += 1
     g.cues.push(.Wave)
+    g.banner = BANNER_S
     g.wave_wait = WAVE_GAP_S
     add_rocks(mut g, std.num.min(10, 3 + g.wave))
 }
@@ -348,6 +367,34 @@ priv fn move_shots(mut g: Game) {
         b.life -= STEP
     }
     g.bolts.retain { b => b.life > 0.0 }
+}
+
+/// What each hit's points are multiplied by: one more for every four quick hits.
+pub fn Game.combo(g: Game) -> u64 { std.num.min(MAX_COMBO, 1 + g.hits / HITS_PER_LEVEL) }
+
+priv fn count_hit(mut g: Game) {
+    g.hits += 1
+    g.combo_left = COMBO_S
+}
+
+/// Hyperspace: the ship stops and reappears at the emptiest of a few random spots.
+pub fn Game.jump(mut g: Game) {
+    if !(g.phase is .Playing) || !g.ship.alive || g.jump_wait > 0.0 { return }
+    g.jump_wait = JUMP_S
+    burst(mut g, g.ship.pos, 24, 200.0, 0.6, 2)
+    let best = g.ship.pos
+    let room: f32 = -1.0
+    for _ in 0..12u64 {
+        let p = V2 { x: g.rng.span(g.w * 0.1, g.w * 0.9), y: g.rng.span(g.h * 0.1, g.h * 0.9) }
+        let near: f32 = 1000000000.0
+        for r in g.rocks { near = std.num.min(near, p.dist2(r.pos)) }
+        if near > room { room = near; best = p }
+    }
+    g.ship.pos = best
+    g.ship.vel = V2 {}
+    g.ship.protected = std.num.max(g.ship.protected, 0.5)
+    g.cues.push(.Jump)
+    burst(mut g, best, 24, 200.0, 0.6, 2)
 }
 
 priv fn drop_powers(mut g: Game) {
@@ -430,6 +477,7 @@ priv fn hit_saucer(mut g: Game) {
     for i in 0..g.shots.len() {
         if g.shots[i].pos.dist2(g.saucer.pos) > r * r { continue }
         g.shots[i].life = 0.0
+        count_hit(mut g)
         break_saucer(mut g)
         break
     }
@@ -440,7 +488,7 @@ priv fn break_saucer(mut g: Game) {
     let s = g.saucer
     g.saucer = Saucer {}
     g.saucer_wait = SAUCER_GAP_S
-    award(mut g, s.points())
+    award(mut g, s.points() * g.combo())
     g.shake = std.num.max(g.shake, 9.0)
     g.cues.push(.SaucerDown)
     burst(mut g, s.pos, 40, 240.0, 1.0, 3)
@@ -522,6 +570,7 @@ priv fn hit_rocks(mut g: Game) {
             if g.rocks[j].dead || at.dist2(g.rocks[j].pos) > r * r { continue }
             g.shots[i].life = 0.0
             let spot = g.rocks[j].pos
+            count_hit(mut g)
             break_rock(mut g, j)
             if g.rng.unit() < DROP_CHANCE { drop_pickup(mut g, spot) }
             break
@@ -534,7 +583,7 @@ priv fn hit_rocks(mut g: Game) {
 priv fn break_rock(mut g: Game, j: u64) {
     g.rocks[j].dead = true
     let r = g.rocks[j]
-    award(mut g, r.size.points())
+    award(mut g, r.size.points() * g.combo())
     let (n, kick): (u64, f32) = match r.size {
         .Large => (26, 7.0)
         .Medium => (16, 4.0)
@@ -585,6 +634,8 @@ priv fn lose_ship(mut g: Game) {
         return
     }
     drop_powers(mut g)
+    g.hits = 0
+    g.combo_left = 0.0
     g.ship.alive = false
     g.ship.thrusting = false
     g.ship.wait = RESPAWN_S
