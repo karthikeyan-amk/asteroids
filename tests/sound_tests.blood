@@ -36,7 +36,7 @@ test "the mixer plays a cue once, honours mute, and never clips" {
         for _ in 0..RATE { out.push(0.0) }
         Speaker.mix(mut out)
         assert loudest(out) == 0.0
-        Speaker.play(slot(.Shot), 0.5, 1.0)
+        Speaker.play(slot(.Break(.Small)), 0.5, 1.0)
         Speaker.mix(mut out)
         assert loudest(out) > 0.2
         Speaker.mix(mut out)

@@ -3,13 +3,13 @@
 **Goal:** a small native Mac asteroid shooter in Blood, made for fun and to try the language.
 
 ## Rules
-- Left/Right or A/D turn, Up or W thrusts, Down or S jumps through hyperspace, Space fires, P pauses, M mutes, Enter starts or restarts, Esc quits.
+- Left/Right or A/D turn, Up or W thrusts, Down or S jumps through hyperspace, the ship fires by itself (F switches that off, then Space fires), P pauses, M mutes, Enter starts or restarts, Esc quits.
 - The ship drifts. Everything wraps round the window edges.
 - Large rocks split into two medium, medium into two small. Scores: 20, 50, 100.
 - Three lives. After a crash the ship returns in the centre with 3 s of protection. A hit needs the ship to be inside the rock's drawn outline, and holds the picture for 0.16 s so the player sees it.
 - Wave n starts with 2 + n rocks, at most 10. Rocks never appear on top of the ship.
 - Look: glowing outlines on near-black, engine flame, particles, screen shake, twinkling stars.
-- Sound: shots, breaking rocks, crashes, the engine, and short tunes for a new wave, a new ship and game over.
+- Sound: shots are silent, because they never stop. Breaking rocks, crashes, the engine, and short tunes for a new wave, a new ship and game over.
 - Saucers arrive every 22 s and shoot at random. From 8,000 points they are small and aim.
 - Power-ups: a one-hit shield, triple shot, rapid fire and a nova blast. A crash loses them all.
 - Combo: every four hits less than 2 s apart raise the multiplier, up to 5.

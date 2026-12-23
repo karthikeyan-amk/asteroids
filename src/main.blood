@@ -32,6 +32,7 @@ fn letter(mut a: App, ch: u32, down: bool) {
         'w' => a.game.press(.Thrust, down)
         's' => if down { a.game.jump() }
         'p' => if down { a.game.toggle_pause() }
+        'f' => if down { a.game.auto_fire = !a.game.auto_fire }
         'm' => if down { a.muted = !a.muted }
         _ => {}
     }
@@ -113,6 +114,7 @@ fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std
     defer sh.close()
     let w = ui.Scene.new<Msg>(W, H)
     let app = App { game: asteroids.game.Game.new(W, H, ui.WindowHost.now_ns() + 1), demo, muted: bench }
+    app.game.auto_fire = true
     // A game that plays itself neither shows nor changes the player's best score.
     let home = if demo { "" } else { std.sys.Env.var("HOME") ?? "" }
     let saves = asteroids.save.folder(home)

@@ -171,12 +171,12 @@ test "particles never pass their cap" {
     assert g.particles.len() == MAX_PARTICLES
 }
 
-test "the game announces a shot, a break and a crash" {
+test "shots are silent, and a break and a crash are announced" {
     let g = playing()
     g.cues.clear()
     g.press(.Fire, true)
     g.step()
-    assert g.cues.len() == 1 && g.cues[0] == .Shot
+    assert g.shots.len() == 1 && g.cues.is_empty()
     g.press(.Fire, false)
     g.cues.clear()
     g.shots.clear()
@@ -361,4 +361,16 @@ test "flying just above a saucer or past a bolt is safe" {
     assert !touched(g)
     g.bolts[0].pos.x = 485.0
     assert touched(g)
+}
+
+test "auto-fire keeps shooting without a key, but not while the ship is gone" {
+    let g = playing()
+    g.auto_fire = true
+    run(mut g, 60)
+    assert g.shots.len() == 3
+    g.ship.alive = false
+    g.ship.wait = 10.0
+    g.shots.clear()
+    run(mut g, 60)
+    assert g.shots.is_empty()
 }

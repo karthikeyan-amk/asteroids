@@ -19,7 +19,6 @@ pub extern service Speaker {
 pub const ENGINE: u64 = 0
 pub fn slot(c: asteroids.game.Cue) -> u64 {
     match c {
-        .Shot => 1
         .Break(.Large) => 2
         .Break(.Medium) => 3
         .Break(.Small) => 4
@@ -34,13 +33,12 @@ pub fn slot(c: asteroids.game.Cue) -> u64 {
         .Power => 13
         .ShieldHit => 14
         .Jump => 15
-        .Nova => 16
+        .Nova => 1
     }
 }
 
 priv fn gain(c: asteroids.game.Cue) -> f32 {
     match c {
-        .Shot => 0.16
         .Break(.Large) => 0.6
         .Break(.Medium) => 0.45
         .Break(.Small) => 0.34
@@ -58,8 +56,8 @@ priv fn gain(c: asteroids.game.Cue) -> f32 {
     }
 }
 
-pub const CUES: [asteroids.game.Cue; 16] = [
-    asteroids.game.Cue.Shot, asteroids.game.Cue.Break(asteroids.game.Size.Large),
+pub const CUES: [asteroids.game.Cue; 15] = [
+    asteroids.game.Cue.Break(asteroids.game.Size.Large),
     asteroids.game.Cue.Break(asteroids.game.Size.Medium), asteroids.game.Cue.Break(asteroids.game.Size.Small),
     asteroids.game.Cue.Crash, asteroids.game.Cue.Return, asteroids.game.Cue.Wave, asteroids.game.Cue.Over,
     asteroids.game.Cue.Saucer, asteroids.game.Cue.SaucerDown, asteroids.game.Cue.Bolt, asteroids.game.Cue.ExtraLife,
@@ -76,7 +74,7 @@ pub fn load() needs { Speaker } {
 pub fn update(mut g: asteroids.game.Game) needs { Speaker } {
     for c in g.cues {
         // A slightly different pitch each time keeps repeats from sounding mechanical.
-        let vary = match c { .Shot | .Break(_) => 0.93 + 0.14 * g.rng.unit(), _ => 1.0 }
+        let vary = match c { .Break(_) => 0.93 + 0.14 * g.rng.unit(), _ => 1.0 }
         Speaker.play(slot(c), gain(c), vary)
     }
     g.cues.clear()
@@ -86,7 +84,6 @@ pub fn update(mut g: asteroids.game.Game) needs { Speaker } {
 
 pub fn samples(c: asteroids.game.Cue) -> Vec<f32> {
     let out = match c {
-        .Shot => zap()
         .Break(.Large) => boom(0.95, 900.0, 78.0)
         .Break(.Medium) => boom(0.6, 1500.0, 115.0)
         .Break(.Small) => boom(0.34, 2600.0, 180.0)
@@ -111,21 +108,6 @@ priv fn count(seconds: f32) -> u64 { (seconds * RATE.to_f32()).to_u64() }
 priv fn noise(mut r: asteroids.game.Rng) -> f32 { r.unit() * 2.0 - 1.0 }
 /// How far a one-pole low-pass filter moves each sample for this cutoff.
 priv fn pole(hz: f32) -> f32 { 1.0 - std.f32.exp(0.0 - TAU * hz / RATE.to_f32()) }
-
-/// A falling tone with a little edge: the ship's gun.
-priv fn zap() -> Vec<f32> {
-    let n = count(0.16)
-    let out: Vec<f32> = Vec.with_capacity(n)
-    let phase: f32 = 0.0
-    for i in 0..n {
-        let t = i.to_f32() / n.to_f32()
-        phase += TAU * (220.0 + 1250.0 * (1.0 - t) * (1.0 - t)) / RATE.to_f32()
-        if phase > TAU { phase -= TAU }
-        let s = std.f32.sin(phase)
-        out.push((s + 0.35 * std.f32.sin(phase * 3.0)) * (1.0 - t) * (1.0 - t))
-    }
-    out
-}
 
 /// Noise that darkens as it fades, over a thump that drops in pitch.
 priv fn boom(seconds: f32, bright: f32, thump: f32) -> Vec<f32> {

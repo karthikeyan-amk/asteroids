@@ -24,7 +24,8 @@ You only need step 3 once. If you'd rather not, you can [build it yourself](#bui
 |---|---|
 | ← → or A D | Turn |
 | ↑ or W | Thrust |
-| Space | Fire (hold to keep firing) |
+| F | Turn auto-fire on or off (it starts on) |
+| Space | Fire, when auto-fire is off (hold to keep firing) |
 | ↓ or S | Hyperspace: jump to a clear spot (recharges in 5 seconds) |
 | P | Pause or resume |
 | Enter | Start, resume or play again |
@@ -67,7 +68,7 @@ blood build asteroids.main -o ./asteroids
 ./asteroids
 ```
 
-To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.1`.
+To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.2`.
 
 ## Code
 

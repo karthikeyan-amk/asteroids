@@ -49,7 +49,7 @@ priv const HUNTER_SCORE: u64 = 8000
 @derive(Copy, Eq, Show) pub enum Phase { Title, Playing, Paused, Over }
 @derive(Copy, Eq, Show) pub enum Size { Large, Medium, Small }
 /// Something the player should hear. The game only announces it; `sound.blood` plays it.
-@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife, Power, ShieldHit, Jump, Nova }
+@derive(Copy, Eq, Show) pub enum Cue { Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife, Power, ShieldHit, Jump, Nova }
 @derive(Copy, Eq, Show) pub enum Control { Left, Right, Thrust, Fire }
 
 /// A small xorshift generator, so a seed always replays the same game.
@@ -157,6 +157,8 @@ pub struct Game {
     /// Set once this game has beaten the old best score.
     pub record: bool = false
     pub keys: Keys = Keys {}
+    /// Keep firing without a key. The player's choice, so a new game keeps it.
+    pub auto_fire: bool = false
     pub cues: Vec<Cue> = []
     pub shake: f32 = 0.0
     pub time: f32 = 0.0
@@ -582,11 +584,10 @@ priv fn steer(mut g: Game) {
 priv fn fire(mut g: Game) {
     g.cooldown = std.num.max(0.0, g.cooldown - STEP)
     if !g.ship.alive { g.tapped = false; return }
-    if !(g.keys.fire || g.tapped) || g.cooldown > 0.0 { return }
+    if !(g.keys.fire || g.tapped || g.auto_fire) || g.cooldown > 0.0 { return }
     g.tapped = false
     g.cooldown = if g.rapid > 0.0 { COOLDOWN * 0.5 } else { COOLDOWN }
     let s = g.ship
-    g.cues.push(.Shot)
     let spread: f32 = if g.triple > 0.0 { 0.17 } else { 0.0 }
     let barrels: u64 = if g.triple > 0.0 { 3 } else { 1 }
     for i in 0..barrels {

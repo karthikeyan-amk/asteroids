@@ -253,6 +253,6 @@ priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line
         v.text("title", title, big)
         v.text("line", line, mid)
         v.text("help", "←  → or A D turn     ↑ or W thrust     Space fire     ↓ or S hyperspace", dim)
-        v.text("help2", "P pause     M mute     Esc quit", dim)
+        v.text("help2", "F auto-fire on or off     P pause     M mute     Esc quit", dim)
     }
 }
