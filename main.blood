@@ -80,9 +80,9 @@ fn autopilot(mut g: asteroids.game.Game) {
 fn millis(ns: u64) -> f64 { ns.to_f64() / 1_000_000.0 }
 fn seconds(ns: u64) -> f32 { (ns.to_f64() / 1_000_000_000.0).to_f32() }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } { provide { ui.WindowHost, asteroids.sound.Speaker } { play() } }
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { provide { ui.WindowHost, asteroids.sound.Speaker } { play() } }
 
-fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std.sys.Stdio } {
+fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let bench = std.os.args().contains("--bench")
     let demo = bench || std.os.args().contains("--demo")
     let offscreen = std.os.args().contains("--headless-render")
@@ -94,6 +94,11 @@ fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std
     defer sh.close()
     let w = ui.Scene.new<Msg>(W, H)
     let app = App { game: asteroids.game.Game.new(W, H, ui.WindowHost.now_ns() + 1), demo, muted: bench }
+    // A game that plays itself neither shows nor changes the player's best score.
+    let home = if demo { "" } else { std.sys.Env.var("HOME") ?? "" }
+    let saves = asteroids.save.folder(home)
+    if home != "" { app.game.best = asteroids.save.load(saves) }
+    let saved = app.game.best
     // The game plays on in silence when there is no sound device.
     if !offscreen {
         asteroids.sound.load()
@@ -131,6 +136,10 @@ fn play() -> u8 needs { ui.WindowHost, asteroids.sound.Speaker, std.sys.Env, std
         app.game.advance(seconds(gap))
         asteroids.sound.Speaker.master(if app.muted { 0.0 } else { 1.0 })
         asteroids.sound.update(mut app.game)
+        if home != "" && app.game.best > saved && !(app.game.phase is .Playing && open) {
+            saved = app.game.best
+            asteroids.save.store(saves, saved)
+        }
     }
     if bench { report(move gaps) }
     0

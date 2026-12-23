@@ -22,6 +22,11 @@ priv const SAFE_DIST: f32 = 190.0
 pub const MAX_LIVES: u64 = 5
 /// Every this many points earns a ship.
 pub const EXTRA_LIFE: u64 = 5000
+/// How long triple and rapid fire last. A shield lasts until it is hit.
+pub const POWER_S: f32 = 9.0
+pub const PICKUP_R: f32 = 13.0
+priv const PICKUP_LIFE: f32 = 10.0
+priv const DROP_CHANCE: f32 = 0.09
 priv const SAUCER_GAP_S: f32 = 15.0
 priv const BOLT_SPEED: f32 = 290.0
 priv const BOLT_LIFE: f32 = 2.0
@@ -31,7 +36,7 @@ priv const HUNTER_SCORE: u64 = 4000
 @derive(Copy, Eq, Show) pub enum Phase { Title, Playing, Paused, Over }
 @derive(Copy, Eq, Show) pub enum Size { Large, Medium, Small }
 /// Something the player should hear. The game only announces it; `sound.blood` plays it.
-@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife }
+@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife, Power, ShieldHit }
 @derive(Copy, Eq, Show) pub enum Control { Left, Right, Thrust, Fire }
 
 /// A small xorshift generator, so a seed always replays the same game.
@@ -96,6 +101,10 @@ pub fn V2.dist2(a: V2, b: V2) -> f32 {
 pub fn Saucer.radius(s: Saucer) -> f32 { if s.hunter { 13.0 } else { 22.0 } }
 pub fn Saucer.points(s: Saucer) -> u64 { if s.hunter { 1000 } else { 200 } }
 
+@derive(Copy, Eq, Show) pub enum Power { Shield, Triple, Rapid }
+/// A power-up waiting to be collected.
+@derive(Copy) pub struct Pickup { pub pos: V2, pub vel: V2, pub life: f32, pub power: Power }
+
 /// `hue` picks the colour: 0 rock, 1 flame, 2 ship, 3 saucer.
 @derive(Copy) pub struct Particle { pub pos: V2, pub vel: V2, pub life: f32, pub full: f32, pub hue: u8 }
 
@@ -120,6 +129,12 @@ pub struct Game {
     pub particles: Vec<Particle> = []
     pub saucer: Saucer = Saucer {}
     pub bolts: Vec<Shot> = []
+    pub pickups: Vec<Pickup> = []
+    pub shield: bool = false
+    pub triple: f32 = 0.0
+    pub rapid: f32 = 0.0
+    /// Set once this game has beaten the old best score.
+    pub record: bool = false
     pub keys: Keys = Keys {}
     pub cues: Vec<Cue> = []
     pub shake: f32 = 0.0
@@ -161,6 +176,9 @@ pub fn Game.start(mut g: Game) {
     g.shots.clear()
     g.particles.clear()
     g.bolts.clear()
+    g.pickups.clear()
+    g.record = false
+    drop_powers(mut g)
     g.saucer = Saucer {}
     g.saucer_wait = SAUCER_GAP_S
     g.cues.clear()
@@ -236,6 +254,7 @@ pub fn Game.step(mut g: Game) {
     fly_saucer(mut g)
     hit_saucer(mut g)
     hit_rocks(mut g)
+    collect(mut g)
     crash(mut g)
     if g.rocks.is_empty() {
         g.wave_wait -= STEP
@@ -331,6 +350,41 @@ priv fn move_shots(mut g: Game) {
     g.bolts.retain { b => b.life > 0.0 }
 }
 
+priv fn drop_powers(mut g: Game) {
+    g.shield = false
+    g.triple = 0.0
+    g.rapid = 0.0
+}
+
+priv fn drop_pickup(mut g: Game, at: V2) {
+    let roll = g.rng.unit()
+    let power: Power = if roll < 0.34 { .Shield } else if roll < 0.67 { .Triple } else { .Rapid }
+    let heading = g.rng.span(0.0, PI * 2.0)
+    g.pickups.push(Pickup { pos: at, vel: V2.polar(heading, 38.0), life: PICKUP_LIFE, power })
+}
+
+priv fn collect(mut g: Game) {
+    g.triple = std.num.max(0.0, g.triple - STEP)
+    g.rapid = std.num.max(0.0, g.rapid - STEP)
+    let reach = PICKUP_R + SHIP_R
+    for i in 0..g.pickups.len() {
+        let p = g.pickups[i]
+        p.life -= STEP
+        p.pos = wrap_pos(p.pos.plus(p.vel.times(STEP)), g.w, g.h, PICKUP_R)
+        if g.ship.alive && p.pos.dist2(g.ship.pos) < reach * reach {
+            p.life = 0.0
+            match p.power {
+                .Shield => g.shield = true
+                .Triple => g.triple = POWER_S
+                .Rapid => g.rapid = POWER_S
+            }
+            g.cues.push(.Power)
+        }
+        g.pickups[i] = p
+    }
+    g.pickups.retain { p => p.life > 0.0 }
+}
+
 priv fn send_saucer(mut g: Game) {
     let hunter = g.score >= HUNTER_SCORE
     let speed: f32 = if hunter { 150.0 } else { 105.0 }
@@ -390,12 +444,16 @@ priv fn break_saucer(mut g: Game) {
     g.shake = std.num.max(g.shake, 9.0)
     g.cues.push(.SaucerDown)
     burst(mut g, s.pos, 40, 240.0, 1.0, 3)
+    drop_pickup(mut g, s.pos)
 }
 
 priv fn award(mut g: Game, points: u64) {
     let earned = (g.score + points) / EXTRA_LIFE > g.score / EXTRA_LIFE
     g.score += points
-    if g.score > g.best { g.best = g.score }
+    if g.score > g.best {
+        g.best = g.score
+        g.record = true
+    }
     if earned && g.lives < MAX_LIVES {
         g.lives += 1
         g.cues.push(.ExtraLife)
@@ -441,14 +499,19 @@ priv fn fire(mut g: Game) {
     if !g.ship.alive { g.tapped = false; return }
     if !(g.keys.fire || g.tapped) || g.cooldown > 0.0 { return }
     g.tapped = false
-    g.cooldown = COOLDOWN
+    g.cooldown = if g.rapid > 0.0 { COOLDOWN * 0.5 } else { COOLDOWN }
     let s = g.ship
     g.cues.push(.Shot)
-    g.shots.push(Shot {
-        pos: s.pos.plus(V2.polar(s.angle, SHIP_R + 4.0))
-        vel: s.vel.plus(V2.polar(s.angle, SHOT_SPEED))
-        life: SHOT_LIFE
-    })
+    let spread: f32 = if g.triple > 0.0 { 0.17 } else { 0.0 }
+    let barrels: u64 = if g.triple > 0.0 { 3 } else { 1 }
+    for i in 0..barrels {
+        let aim = s.angle + spread * (i.to_f32() - 1.0)
+        g.shots.push(Shot {
+            pos: s.pos.plus(V2.polar(aim, SHIP_R + 4.0))
+            vel: s.vel.plus(V2.polar(aim, SHOT_SPEED))
+            life: SHOT_LIFE
+        })
+    }
 }
 
 priv fn hit_rocks(mut g: Game) {
@@ -458,7 +521,9 @@ priv fn hit_rocks(mut g: Game) {
             let r = g.rocks[j].size.radius()
             if g.rocks[j].dead || at.dist2(g.rocks[j].pos) > r * r { continue }
             g.shots[i].life = 0.0
+            let spot = g.rocks[j].pos
             break_rock(mut g, j)
+            if g.rng.unit() < DROP_CHANCE { drop_pickup(mut g, spot) }
             break
         }
     }
@@ -509,7 +574,17 @@ priv fn crash(mut g: Game) {
     }
 }
 
+/// A shield takes the hit instead, and gives a moment to get clear.
 priv fn lose_ship(mut g: Game) {
+    if g.shield {
+        g.shield = false
+        g.ship.protected = 1.2
+        g.shake = std.num.max(g.shake, 8.0)
+        g.cues.push(.ShieldHit)
+        burst(mut g, g.ship.pos, 24, 260.0, 0.7, 2)
+        return
+    }
+    drop_powers(mut g)
     g.ship.alive = false
     g.ship.thrusting = false
     g.ship.wait = RESPAWN_S

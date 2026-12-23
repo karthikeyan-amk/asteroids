@@ -229,3 +229,50 @@ test "passing 5000 points earns one ship, up to the limit" {
     award(mut g, EXTRA_LIFE)
     assert g.lives == MAX_LIVES
 }
+
+test "a shield takes one hit and then is gone" {
+    let g = playing()
+    g.shield = true
+    g.rocks.push(rock_at(480.0, 320.0, .Small))
+    g.step()
+    assert g.lives == 3 && g.ship.alive && !g.shield && g.ship.protected > 1.0
+    g.ship.protected = 0.0
+    g.rocks.push(rock_at(480.0, 320.0, .Small))
+    g.step()
+    assert g.lives == 2 && !g.ship.alive
+}
+
+test "each power-up does its job when collected" {
+    for power in [Power.Shield, Power.Triple, Power.Rapid] {
+        let g = playing()
+        g.pickups.push(Pickup { pos: g.ship.pos, vel: V2 {}, life: 5.0, power })
+        g.step()
+        assert g.pickups.is_empty() && g.cues.contains(.Power)
+        g.press(.Fire, true)
+        run(mut g, 60)
+        match power {
+            .Shield => assert g.shield
+            .Triple => assert g.shots.len() % 3 == 0 && g.shots.len() >= 6
+            .Rapid => assert g.shots.len() >= 5
+        }
+    }
+}
+
+test "timed power-ups and uncollected ones run out" {
+    let g = playing()
+    g.triple = 0.5
+    g.pickups.push(Pickup { pos: V2 { x: 50.0, y: 50.0 }, vel: V2 {}, life: 0.5, power: .Rapid })
+    run(mut g, 80)
+    assert g.triple == 0.0 && g.pickups.is_empty()
+}
+
+test "beating the best score is remembered, and a new game starts fresh" {
+    let g = playing()
+    g.best = 50
+    award(mut g, 40)
+    assert !g.record
+    award(mut g, 40)
+    assert g.record && g.best == 80
+    g.start()
+    assert !g.record && g.best == 80
+}

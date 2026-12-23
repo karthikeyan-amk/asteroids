@@ -1,0 +1,27 @@
+/// Keeps the best score between games, in the player's Application Support folder.
+namespace asteroids.save
+
+pub fn folder(home: str) -> str { "$home/Library/Application Support/Asteroids" }
+
+/// The saved best, or 0 when there is none or the file is not a number.
+pub fn load(dir: str) -> u64 needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("$dir/best.txt") catch { _ => return 0 }
+    parse(text)
+}
+
+pub fn parse(text: str) -> u64 {
+    let n: u64 = 0
+    let digits: u64 = 0
+    for b in std.bytes.of_str(text.trim()) {
+        if b < 48 || b > 57 || digits >= 15 { return 0 }
+        n = n * 10 + (b - 48).to_u64()
+        digits += 1
+    }
+    n
+}
+
+/// Saves quietly: a full or read-only disk must not stop the game.
+pub fn store(dir: str, best: u64) needs { std.sys.Fs } {
+    std.sys.Fs.create_dir_mode(dir, 493) catch { _ => {} }
+    std.sys.Fs.write("$dir/best.txt", std.bytes.of_str("$best\n")) catch { _ => {} }
+}

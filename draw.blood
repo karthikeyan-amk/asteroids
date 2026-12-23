@@ -77,12 +77,42 @@ priv const SAUCER: [(f32, f32); 8] = [
     (-1.0, 0.1), (-0.45, -0.25), (-0.25, -0.65), (0.25, -0.65), (0.45, -0.25), (1.0, 0.1), (0.45, 0.45), (-0.45, 0.45),
 ]
 
+pub fn power_rgb(p: asteroids.game.Power) -> u32 {
+    match p { .Shield => 0x7CF5E6, .Triple => 0xFFF3A3, .Rapid => 0xFFA94D }
+}
+
+/// Each power-up is a ring with its own mark: a small ring, three rays, or two chevrons.
+priv fn pickup(mut c: ui.canvas.Ctx, p: asteroids.game.Pickup, off: asteroids.game.V2, time: f32) {
+    // It blinks for its last three seconds.
+    if p.life < 3.0 && (time * 6.0).to_u64() % 2 == 0 { return }
+    let ink = ui.Color.from_rgb(power_rgb(p.power), 1.0)
+    let at = pt(p.pos, off)
+    let turn = asteroids.game.PI * 2.0
+    let r = asteroids.game.PICKUP_R + std.f32.sin(time * 5.0)
+    c.arc(at, r, 0.0, turn, ui.canvas.StrokeStyle { width: 7.0, ink: ink.with_alpha(0.12) })
+    c.arc(at, r, 0.0, turn, ui.canvas.StrokeStyle { width: 1.8, ink })
+    let st = ui.canvas.StrokeStyle { width: 1.8, ink, caps: ui.CAP_ROUND }
+    match p.power {
+        .Shield => c.arc(at, 5.0, 0.0, turn, st)
+        .Triple => {
+            for dx in [-5.0f32, 0.0, 5.0] { c.line(ui.canvas.Pt.new(at.x, at.y + 5.0), ui.canvas.Pt.new(at.x + dx, at.y - 5.0), st) }
+        }
+        .Rapid => {
+            for dy in [-3.0f32, 3.0] {
+                c.line(ui.canvas.Pt.new(at.x - 5.0, at.y + dy + 2.0), ui.canvas.Pt.new(at.x, at.y + dy - 3.0), st)
+                c.line(ui.canvas.Pt.new(at.x, at.y + dy - 3.0), ui.canvas.Pt.new(at.x + 5.0, at.y + dy + 2.0), st)
+            }
+        }
+    }
+}
+
 /// The saucer and its bolts.
 priv fn enemies(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game.V2) {
     for b in g.bolts {
         let tail = b.pos.plus(b.vel.times(-0.03))
         glow(mut c, pt(tail, off), pt(b.pos, off), saucer_ink(), 1.0)
     }
+    for p in g.pickups { pickup(mut c, p, off, g.time) }
     if !g.saucer.alive { return }
     let r = g.saucer.radius()
     let at = pt(g.saucer.pos, off)
@@ -107,6 +137,11 @@ priv fn action(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game
     if s.protected > 0.0 {
         let ring = ui.canvas.StrokeStyle { width: 1.2, ink: ship_ink().with_alpha(0.35) }
         c.arc(pt(s.pos, off), 25.0, 0.0, asteroids.game.PI * 2.0, ring)
+    }
+    if g.shield {
+        let turn = asteroids.game.PI * 2.0
+        c.arc(pt(s.pos, off), 21.0, 0.0, turn, ui.canvas.StrokeStyle { width: 8.0, ink: ship_ink().with_alpha(0.12) })
+        c.arc(pt(s.pos, off), 21.0, 0.0, turn, ui.canvas.StrokeStyle { width: 1.8, ink: ship_ink().with_alpha(0.9) })
     }
     if s.thrusting {
         let len = 17.0 + 7.0 * std.f32.sin(g.time * 70.0)
@@ -145,9 +180,13 @@ pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
     v.canvas("action", size) { mut c, _ => action(mut c, g, off) }
     if !(g.phase is .Title) { hud(g, mut v) }
     match g.phase {
-        .Title => panel(g, mut v, "ASTEROIDS", "Press Enter to start")
+        .Title => panel(g, mut v, "ASTEROIDS", if g.best > 0 { "Press Enter to start   ·   Best ${g.best}" } else { "Press Enter to start" })
         .Paused => panel(g, mut v, "PAUSED", "Press P or Enter to resume")
-        .Over => panel(g, mut v, "GAME OVER", "Score ${g.score}   ·   Best ${g.best}   ·   Enter to play again")
+        .Over => if g.record {
+            panel(g, mut v, "NEW BEST", "Score ${g.score}   ·   Enter to play again")
+        } else {
+            panel(g, mut v, "GAME OVER", "Score ${g.score}   ·   Best ${g.best}   ·   Enter to play again")
+        }
         .Playing => {}
     }
 }
@@ -163,6 +202,9 @@ priv fn hud<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
         v.text("score", "${g.score}", num)
         v.space()
         v.text("wave", "Wave ${g.wave}", dim)
+        if g.triple > 0.0 { power(mut v, "triple", "Triple ${g.triple.to_u64() + 1}", .Triple) }
+        if g.rapid > 0.0 { power(mut v, "rapid", "Rapid ${g.rapid.to_u64() + 1}", .Rapid) }
+        if g.shield { power(mut v, "shield", "Shield", .Shield) }
         v.space()
         v.canvas("lives", ui.Size { w: 128.0, h: 28.0 }) { mut c, _ =>
             for i in 0..std.num.min(g.lives, asteroids.game.MAX_LIVES) {
@@ -173,6 +215,11 @@ priv fn hud<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn power<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: asteroids.game.Power) {
+    let st = v.style(text_style(13.0, ui.FACE_MEDIUM, power_rgb(p), 1.0))
+    v.text(key, "     $label", st)
+}
+
 priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line: str) {
     let big = v.style(text_style(54.0, ui.FACE_BOLD, 0xEAF0FF, 1.0))
     let mid = v.style(text_style(17.0, ui.FACE_MEDIUM, 0x7CF5E6, 1.0))
@@ -181,6 +228,6 @@ priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line
     v.col("panel", box) { mut v =>
         v.text("title", title, big)
         v.text("line", line, mid)
-        v.text("help", "←  → turn     ↑ thrust     Space fire     P pause     M mute     Esc quit", dim)
+        v.text("help", "←  → or A D turn     ↑ or W thrust     Space fire     P pause     M mute     Esc quit", dim)
     }
 }

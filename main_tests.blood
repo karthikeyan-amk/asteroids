@@ -52,3 +52,10 @@ test "a crowded screen stays within every canvas limit" {
     for c in w.slab.v.decl.canvases { assert c.dropped == 0 }
     assert w.slab.v.decl.canvases.len() >= 9
 }
+
+test "a saved score survives, and a damaged file reads as zero" {
+    assert asteroids.save.parse("12340\n") == 12340
+    assert asteroids.save.parse("") == 0
+    assert asteroids.save.parse("12x") == 0
+    assert asteroids.save.parse("99999999999999999999999") == 0
+}
