@@ -6,13 +6,15 @@ pub const MAX_FRAME: f32 = 0.1
 pub const PI: f32 = 3.1415927
 pub const SHIP_R: f32 = 12.0
 pub const VERTS: u64 = 10
+/// The ship's corners, as an angle from its heading and a distance.
+pub const HULL: [(f32, f32); 4] = [(0.0, 16.0), (2.5, 13.0), (3.1415927, 6.0), (-2.5, 13.0)]
 pub const MAX_PARTICLES: u64 = 220
-pub const PROTECTED_S: f32 = 2.5
+pub const PROTECTED_S: f32 = 3.0
 
-priv const TURN: f32 = 4.4
-priv const THRUST: f32 = 430.0
-priv const DRAG: f32 = 0.55
-priv const MAX_SPEED: f32 = 460.0
+priv const TURN: f32 = 3.9
+priv const THRUST: f32 = 340.0
+priv const DRAG: f32 = 0.85
+priv const MAX_SPEED: f32 = 380.0
 priv const SHOT_SPEED: f32 = 640.0
 priv const SHOT_LIFE: f32 = 0.85
 priv const COOLDOWN: f32 = 0.17
@@ -25,24 +27,27 @@ pub const EXTRA_LIFE: u64 = 5000
 /// How long triple and rapid fire last. A shield lasts until it is hit.
 pub const POWER_S: f32 = 9.0
 pub const PICKUP_R: f32 = 13.0
+/// A nova breaks everything this close to the ship.
+pub const NOVA_R: f32 = 260.0
+pub const NOVA_S: f32 = 0.45
 priv const PICKUP_LIFE: f32 = 10.0
-priv const DROP_CHANCE: f32 = 0.09
+priv const DROP_CHANCE: f32 = 0.14
 /// Hits closer together than this keep a combo going.
 pub const COMBO_S: f32 = 2.0
 pub const MAX_COMBO: u64 = 5
 priv const HITS_PER_LEVEL: u64 = 4
 pub const JUMP_S: f32 = 5.0
 pub const BANNER_S: f32 = 1.6
-priv const SAUCER_GAP_S: f32 = 15.0
-priv const BOLT_SPEED: f32 = 290.0
+priv const SAUCER_GAP_S: f32 = 22.0
+priv const BOLT_SPEED: f32 = 230.0
 priv const BOLT_LIFE: f32 = 2.0
 /// From this score on, saucers are small and aim at the ship.
-priv const HUNTER_SCORE: u64 = 4000
+priv const HUNTER_SCORE: u64 = 8000
 
 @derive(Copy, Eq, Show) pub enum Phase { Title, Playing, Paused, Over }
 @derive(Copy, Eq, Show) pub enum Size { Large, Medium, Small }
 /// Something the player should hear. The game only announces it; `sound.blood` plays it.
-@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife, Power, ShieldHit, Jump }
+@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife, Power, ShieldHit, Jump, Nova }
 @derive(Copy, Eq, Show) pub enum Control { Left, Right, Thrust, Fire }
 
 /// A small xorshift generator, so a seed always replays the same game.
@@ -107,7 +112,7 @@ pub fn V2.dist2(a: V2, b: V2) -> f32 {
 pub fn Saucer.radius(s: Saucer) -> f32 { if s.hunter { 13.0 } else { 22.0 } }
 pub fn Saucer.points(s: Saucer) -> u64 { if s.hunter { 1000 } else { 200 } }
 
-@derive(Copy, Eq, Show) pub enum Power { Shield, Triple, Rapid }
+@derive(Copy, Eq, Show) pub enum Power { Shield, Triple, Rapid, Nova }
 /// A power-up waiting to be collected.
 @derive(Copy) pub struct Pickup { pub pos: V2, pub vel: V2, pub life: f32, pub power: Power }
 
@@ -141,6 +146,9 @@ pub struct Game {
     pub combo_left: f32 = 0.0
     pub jump_wait: f32 = 0.0
     pub banner: f32 = 0.0
+    /// Time left in the nova's expanding ring, and its centre.
+    pub nova: f32 = 0.0
+    pub nova_at: V2 = V2 {}
     pub shield: bool = false
     pub triple: f32 = 0.0
     pub rapid: f32 = 0.0
@@ -191,6 +199,7 @@ pub fn Game.start(mut g: Game) {
     g.hits = 0
     g.combo_left = 0.0
     g.jump_wait = 0.0
+    g.nova = 0.0
     g.record = false
     drop_powers(mut g)
     g.saucer = Saucer {}
@@ -293,7 +302,7 @@ priv fn next_wave(mut g: Game) {
     g.cues.push(.Wave)
     g.banner = BANNER_S
     g.wave_wait = WAVE_GAP_S
-    add_rocks(mut g, std.num.min(10, 3 + g.wave))
+    add_rocks(mut g, std.num.min(10, 2 + g.wave))
 }
 
 priv fn add_rocks(mut g: Game, n: u64) {
@@ -310,12 +319,12 @@ priv fn add_rocks(mut g: Game, n: u64) {
 
 pub fn add_rock(mut g: Game, at: V2, size: Size) {
     let speed = match size {
-        .Large => g.rng.span(35.0, 75.0)
-        .Medium => g.rng.span(65.0, 125.0)
-        .Small => g.rng.span(100.0, 185.0)
+        .Large => g.rng.span(28.0, 58.0)
+        .Medium => g.rng.span(48.0, 92.0)
+        .Small => g.rng.span(70.0, 130.0)
     }
-    // Rocks get 6% faster each wave, up to 60%.
-    let pace = std.num.min(1.6, 1.0 + 0.06 * g.wave.saturating_sub(1).to_f32())
+    // Rocks get 5% faster each wave, up to 60%.
+    let pace = std.num.min(1.6, 1.0 + 0.05 * g.wave.saturating_sub(1).to_f32())
     let heading = g.rng.span(0.0, PI * 2.0)
     let rock = Rock {
         pos: at
@@ -407,12 +416,30 @@ priv fn drop_powers(mut g: Game) {
 
 priv fn drop_pickup(mut g: Game, at: V2) {
     let roll = g.rng.unit()
-    let power: Power = if roll < 0.34 { .Shield } else if roll < 0.67 { .Triple } else { .Rapid }
+    let power: Power = if roll < 0.28 { .Shield } else if roll < 0.56 { .Triple } else if roll < 0.84 { .Rapid } else { .Nova }
     let heading = g.rng.span(0.0, PI * 2.0)
     g.pickups.push(Pickup { pos: at, vel: V2.polar(heading, 38.0), life: PICKUP_LIFE, power })
 }
 
+priv fn explode(mut g: Game) {
+    let at = g.ship.pos
+    g.nova = NOVA_S
+    g.nova_at = at
+    g.shake = 14.0
+    g.cues.push(.Nova)
+    g.bolts.clear()
+    if g.saucer.alive && at.dist2(g.saucer.pos) < NOVA_R * NOVA_R { count_hit(mut g); break_saucer(mut g) }
+    // Only the rocks here now: the pieces they leave behind survive.
+    let n = g.rocks.len()
+    for j in 0..n {
+        if at.dist2(g.rocks[j].pos) < NOVA_R * NOVA_R { count_hit(mut g); break_rock(mut g, j) }
+    }
+    g.rocks.retain { r => !r.dead }
+    g.ship.protected = std.num.max(g.ship.protected, 1.0)
+}
+
 priv fn collect(mut g: Game) {
+    g.nova = std.num.max(0.0, g.nova - STEP)
     g.triple = std.num.max(0.0, g.triple - STEP)
     g.rapid = std.num.max(0.0, g.rapid - STEP)
     let reach = PICKUP_R + SHIP_R
@@ -426,6 +453,7 @@ priv fn collect(mut g: Game) {
                 .Shield => g.shield = true
                 .Triple => g.triple = POWER_S
                 .Rapid => g.rapid = POWER_S
+                .Nova => explode(mut g)
             }
             g.cues.push(.Power)
         }
@@ -464,9 +492,9 @@ priv fn fly_saucer(mut g: Game) {
     }
     s.reload -= STEP
     if s.reload <= 0.0 && g.ship.alive {
-        s.reload = if s.hunter { 1.0 } else { 1.4 }
+        s.reload = if s.hunter { 1.5 } else { 2.0 }
         let to = g.ship.pos.plus(s.pos.times(-1.0))
-        let aim = if s.hunter { std.f32.atan2(to.y, to.x) + g.rng.span(-0.16, 0.16) } else { g.rng.span(0.0, PI * 2.0) }
+        let aim = if s.hunter { std.f32.atan2(to.y, to.x) + g.rng.span(-0.22, 0.22) } else { g.rng.span(0.0, PI * 2.0) }
         g.bolts.push(Shot { pos: s.pos.plus(V2.polar(aim, r)), vel: V2.polar(aim, BOLT_SPEED), life: BOLT_LIFE })
         g.cues.push(.Bolt)
     }
@@ -600,6 +628,31 @@ priv fn break_rock(mut g: Game, j: u64) {
     }
 }
 
+/// Whether `p` is inside the rock's drawn outline, dents included.
+pub fn Rock.holds(r: Rock, p: V2) -> bool {
+    let d = p.plus(r.pos.times(-1.0))
+    let turn = PI * 2.0 / VERTS.to_f32()
+    let at = (std.f32.atan2(d.y, d.x) - r.angle) / turn
+    let n = VERTS.to_f32()
+    at -= std.f32.floor(at / n) * n
+    let i = std.num.min(at.to_u64(), VERTS - 1)
+    let j = (i + 1) % VERTS
+    let a = V2.polar(r.angle + turn * i.to_f32(), r.size.radius() * r.shape[i])
+    let b = V2.polar(r.angle + turn * j.to_f32(), r.size.radius() * r.shape[j])
+    // Inside means on the centre's side of the edge from a to b.
+    (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x) >= 0.0
+}
+
+/// The ship hits a rock only when its body or one of its corners is inside the outline.
+priv fn touches(s: Ship, r: Rock) -> bool {
+    let far = r.size.radius() * 1.12 + 16.0
+    if s.pos.dist2(r.pos) > far * far { return false }
+    if r.holds(s.pos) { return true }
+    // A little inside the drawn corners, so a near miss is a miss.
+    for h in HULL { if r.holds(s.pos.plus(V2.polar(s.angle + h.0, h.1 * 0.9))) { return true } }
+    false
+}
+
 priv fn crash(mut g: Game) {
     let s = g.ship
     if !s.alive || s.protected > 0.0 { return }
@@ -616,8 +669,7 @@ priv fn crash(mut g: Game) {
         return
     }
     for j in 0..g.rocks.len() {
-        let reach = g.rocks[j].size.radius() * 0.9 + SHIP_R * 0.7
-        if s.pos.dist2(g.rocks[j].pos) > reach * reach { continue }
+        if !touches(s, g.rocks[j]) { continue }
         break_rock(mut g, j)
         g.rocks.retain { r => !r.dead }
         lose_ship(mut g)

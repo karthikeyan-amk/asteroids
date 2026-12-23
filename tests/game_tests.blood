@@ -14,11 +14,11 @@ priv fn rock_at(x: f32, y: f32, size: Size) -> Rock {
 }
 priv fn run(mut g: Game, steps: u64) { for _ in 0..steps { g.step() } }
 
-test "starting gives three lives and a first wave of four rocks" {
+test "starting gives three lives and a first wave of three rocks" {
     let g = Game.new(960.0, 640.0, 7)
     assert g.phase == .Title
     g.enter()
-    assert g.phase == .Playing && g.lives == 3 && g.wave == 1 && g.rocks.len() == 4
+    assert g.phase == .Playing && g.lives == 3 && g.wave == 1 && g.rocks.len() == 3
 }
 
 test "new rocks keep away from the ship" {
@@ -127,7 +127,7 @@ test "clearing the rocks brings a bigger wave" {
     let g = playing()
     g.wave_wait = 0.05
     run(mut g, 10)
-    assert g.wave == 2 && g.rocks.len() == 5
+    assert g.wave == 2 && g.rocks.len() == 4
 }
 
 test "a long stall advances at most a tenth of a second" {
@@ -243,7 +243,7 @@ test "a shield takes one hit and then is gone" {
 }
 
 test "each power-up does its job when collected" {
-    for power in [Power.Shield, Power.Triple, Power.Rapid] {
+    for power in [Power.Shield, Power.Triple, Power.Rapid, Power.Nova] {
         let g = playing()
         g.pickups.push(Pickup { pos: g.ship.pos, vel: V2 {}, life: 5.0, power })
         g.step()
@@ -254,6 +254,7 @@ test "each power-up does its job when collected" {
             .Shield => assert g.shield
             .Triple => assert g.shots.len() % 3 == 0 && g.shots.len() >= 6
             .Rapid => assert g.shots.len() >= 5
+            .Nova => assert g.nova < NOVA_S
         }
     }
 }
@@ -300,4 +301,32 @@ test "hyperspace moves the ship away from rocks, then has to recharge" {
     let at = g.ship.pos
     g.jump()
     assert g.ship.pos.dist2(at) == 0.0
+}
+
+test "a nova breaks near rocks and the saucer, and spares far rocks" {
+    let g = playing()
+    g.rocks.push(rock_at(560.0, 320.0, .Small))
+    g.rocks.push(rock_at(480.0, 420.0, .Large))
+    g.rocks.push(rock_at(30.0, 30.0, .Large))
+    g.saucer = Saucer { alive: true, pos: V2 { x: 400.0, y: 250.0 } }
+    explode(mut g)
+    assert !g.saucer.alive && g.lives == 3
+    assert g.rocks.len() == 3 && g.rocks[0].size == .Large
+}
+
+/// A ship pointing left with its nose at `x`.
+priv fn nose_at(x: f32) -> Ship { Ship { pos: V2 { x: x + 16.0, y: 320.0 }, angle: PI } }
+
+test "a ship beside a dent in a rock is safe, and one over its outline is hit" {
+    let r = rock_at(480.0, 320.0, .Large)
+    // One corner is pushed in: the rock is 46 across there at 74%.
+    r.shape[0] = 0.74
+    r.shape[1] = 0.74
+    r.shape[9] = 0.74
+    assert !touches(nose_at(480.0 + 46.0 * 0.80), r)
+    assert touches(nose_at(480.0 + 46.0 * 0.60), r)
+    assert r.holds(r.pos)
+    // A turned rock's outline turns with it.
+    r.angle = PI
+    assert touches(nose_at(480.0 + 46.0 * 0.80), r)
 }

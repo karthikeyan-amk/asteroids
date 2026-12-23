@@ -4,9 +4,10 @@ namespace asteroids.draw
 /// A canvas holds 256 strokes and a rock takes 30 (ten edges, three strokes each).
 priv const ROCKS_PER_CANVAS: u64 = 8
 priv const STARS: u64 = 90
-priv const HULL: [(f32, f32); 4] = [(0.0, 16.0), (2.5, 13.0), (3.1415927, 6.0), (-2.5, 13.0)]
 
-priv fn rock_ink() -> ui.Color { ui.Color.from_rgb(0x9FB4FF, 1.0) }
+/// Each wave has its own rock colour. All stay clear of the pink used for enemies.
+priv const ROCK_RGB: [u32; 6] = [0x9FB4FF, 0xB79CFF, 0x7FD0FF, 0xA6E3A1, 0xE3C48F, 0xC3CAD9]
+priv fn rock_ink(wave: u64) -> ui.Color { ui.Color.from_rgb(ROCK_RGB[wave.saturating_sub(1) % 6], 1.0) }
 priv fn ship_ink() -> ui.Color { ui.Color.from_rgb(0x7CF5E6, 1.0) }
 priv fn flame_ink() -> ui.Color { ui.Color.from_rgb(0xFFA94D, 1.0) }
 priv fn shot_ink() -> ui.Color { ui.Color.from_rgb(0xFFF3A3, 1.0) }
@@ -40,21 +41,21 @@ priv fn stars(mut c: ui.canvas.Ctx, w: f32, h: f32) {
     }
 }
 
-priv fn rock(mut c: ui.canvas.Ctx, r: asteroids.game.Rock, off: asteroids.game.V2) {
+priv fn rock(mut c: ui.canvas.Ctx, r: asteroids.game.Rock, ink: ui.Color, off: asteroids.game.V2) {
     let n = asteroids.game.VERTS
     let turn = asteroids.game.PI * 2.0 / n.to_f32()
     for i in 0..n {
         let j = (i + 1) % n
         let a = r.pos.plus(asteroids.game.V2.polar(r.angle + turn * i.to_f32(), r.size.radius() * r.shape[i]))
         let b = r.pos.plus(asteroids.game.V2.polar(r.angle + turn * j.to_f32(), r.size.radius() * r.shape[j]))
-        glow(mut c, pt(a, off), pt(b, off), rock_ink(), 0.95)
+        glow(mut c, pt(a, off), pt(b, off), ink, 0.95)
     }
 }
 
 priv fn hull(mut c: ui.canvas.Ctx, at: asteroids.game.V2, angle: f32, k: f32, alpha: f32) {
     for i in 0..4u64 {
-        let p = HULL[i]
-        let q = HULL[(i + 1) % 4]
+        let p = asteroids.game.HULL[i]
+        let q = asteroids.game.HULL[(i + 1) % 4]
         let a = at.plus(asteroids.game.V2.polar(angle + p.0, p.1 * k))
         let b = at.plus(asteroids.game.V2.polar(angle + q.0, q.1 * k))
         glow(mut c, pt(a, asteroids.game.V2 {}), pt(b, asteroids.game.V2 {}), ship_ink(), alpha)
@@ -64,7 +65,7 @@ priv fn hull(mut c: ui.canvas.Ctx, at: asteroids.game.V2, angle: f32, k: f32, al
 /// At most `MAX_PARTICLES` (220) strokes.
 priv fn sparks(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game.V2) {
     for p in g.particles {
-        let ink = match p.hue { 1 => flame_ink(), 2 => ship_ink(), 3 => saucer_ink(), _ => rock_ink() }
+        let ink = match p.hue { 1 => flame_ink(), 2 => ship_ink(), 3 => saucer_ink(), _ => rock_ink(g.wave) }
         let tail = p.pos.plus(p.vel.times(-0.03))
         c.line(pt(tail, off), pt(p.pos, off), ui.canvas.StrokeStyle {
             width: 2.0, ink: ink.with_alpha(ui.clamp01(p.life / p.full)), caps: ui.CAP_ROUND
@@ -78,10 +79,10 @@ priv const SAUCER: [(f32, f32); 8] = [
 ]
 
 pub fn power_rgb(p: asteroids.game.Power) -> u32 {
-    match p { .Shield => 0x7CF5E6, .Triple => 0xFFF3A3, .Rapid => 0xFFA94D }
+    match p { .Shield => 0x7CF5E6, .Triple => 0xFFF3A3, .Rapid => 0xFFA94D, .Nova => 0xFFFFFF }
 }
 
-/// Each power-up is a ring with its own mark: a small ring, three rays, or two chevrons.
+/// Each power-up is a ring with its own mark: a small ring, three rays, two chevrons, or a star.
 priv fn pickup(mut c: ui.canvas.Ctx, p: asteroids.game.Pickup, off: asteroids.game.V2, time: f32) {
     // It blinks for its last three seconds.
     if p.life < 3.0 && (time * 6.0).to_u64() % 2 == 0 { return }
@@ -97,6 +98,13 @@ priv fn pickup(mut c: ui.canvas.Ctx, p: asteroids.game.Pickup, off: asteroids.ga
         .Triple => {
             for dx in [-5.0f32, 0.0, 5.0] { c.line(ui.canvas.Pt.new(at.x, at.y + 5.0), ui.canvas.Pt.new(at.x + dx, at.y - 5.0), st) }
         }
+        .Nova => {
+            for k in 0..4u64 {
+                let a = asteroids.game.PI * 0.25 * k.to_f32()
+                let d = asteroids.game.V2.polar(a, 6.0)
+                c.line(ui.canvas.Pt.new(at.x - d.x, at.y - d.y), ui.canvas.Pt.new(at.x + d.x, at.y + d.y), st)
+            }
+        }
         .Rapid => {
             for dy in [-3.0f32, 3.0] {
                 c.line(ui.canvas.Pt.new(at.x - 5.0, at.y + dy + 2.0), ui.canvas.Pt.new(at.x, at.y + dy - 3.0), st)
@@ -111,6 +119,13 @@ priv fn enemies(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.gam
     for b in g.bolts {
         let tail = b.pos.plus(b.vel.times(-0.03))
         glow(mut c, pt(tail, off), pt(b.pos, off), saucer_ink(), 1.0)
+    }
+    if g.nova > 0.0 {
+        let left = g.nova / asteroids.game.NOVA_S
+        let r = asteroids.game.NOVA_R * (1.0 - left * left) + 4.0
+        for (width, alpha) in [(26.0f32, 0.12f32), (3.0, 0.9)] {
+            c.arc(pt(g.nova_at, off), r, 0.0, asteroids.game.PI * 2.0, ui.canvas.StrokeStyle { width, ink: ui.Color.from_rgb(0xFFFFFF, alpha * left) })
+        }
     }
     for p in g.pickups { pickup(mut c, p, off, g.time) }
     if !g.saucer.alive { return }
@@ -171,7 +186,7 @@ pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
         v.canvas("rocks${k}", size) { mut c, _ =>
             let from = k * ROCKS_PER_CANVAS
             for i in from..std.num.min(from + ROCKS_PER_CANVAS, g.rocks.len()) {
-                rock(mut c, g.rocks[i], off)
+                rock(mut c, g.rocks[i], rock_ink(g.wave), off)
             }
         }
     }

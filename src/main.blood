@@ -4,10 +4,10 @@ namespace asteroids
 const W: f32 = 960.0
 const H: f32 = 640.0
 
-@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Jump, Pause, Enter, Mute, Blur, Quit }
+@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Letter { ch: u32, down: bool }, Jump, Enter, Blur, Quit }
 
 /// The game, and whether it is playing itself.
-struct App { game: asteroids.game.Game, demo: bool = false, muted: bool = false }
+struct App { game: asteroids.game.Game, demo: bool = false, muted: bool = false, letters: Vec<u32> = [] }
 
 fn control_for(key: ui.KeyIn) -> Option<asteroids.game.Control> {
     match key {
@@ -15,13 +15,25 @@ fn control_for(key: ui.KeyIn) -> Option<asteroids.game.Control> {
         .Right => .Some(.Right)
         .Up => .Some(.Thrust)
         .Space => .Some(.Fire)
-        .Char { ch } => match ch {
-            'a' | 'A' => .Some(.Left)
-            'd' | 'D' => .Some(.Right)
-            'w' | 'W' => .Some(.Thrust)
-            _ => .None
-        }
         _ => .None
+    }
+}
+
+fn lower(ch: u32) -> u32 { if ch >= 'A' && ch <= 'Z' { ch + 32 } else { ch } }
+
+/// Acts on a letter key. Holding one repeats its text, so only the first press counts.
+fn letter(mut a: App, ch: u32, down: bool) {
+    let held = a.letters.contains(ch)
+    if down == held { return }
+    if down { a.letters.push(ch) } else { a.letters.retain { c => c != ch } }
+    match ch {
+        'a' => a.game.press(.Left, down)
+        'd' => a.game.press(.Right, down)
+        'w' => a.game.press(.Thrust, down)
+        's' => if down { a.game.jump() }
+        'p' => if down { a.game.toggle_pause() }
+        'm' => if down { a.muted = !a.muted }
+        _ => {}
     }
 }
 
@@ -36,13 +48,15 @@ fn reply(kind: ui.InputKind) -> ui.Reply<Msg> {
                 .Enter => .Send(.Enter)
                 .Down => .Send(.Jump)
                 .Escape => .Send(.Quit)
-                .Char { ch } => if ch == 'p' || ch == 'P' { .Send(.Pause) }
-                    else if ch == 'm' || ch == 'M' { .Send(.Mute) }
-                    else if ch == 's' || ch == 'S' { .Send(.Jump) }
-                    else { .Pass }
                 _ => .Pass
             }
         }
+        // macOS reports a letter's press as typed text, but its release as a key.
+        .Text { text } => {
+            let bytes = std.bytes.of_str(text)
+            if bytes.len() == 1 { .Send(.Letter { ch: lower(bytes[0].to_u32()), down: true }) } else { .Pass }
+        }
+        .KeyUp { key: .Char { ch } } => .Send(.Letter { ch: lower(ch), down: false })
         .KeyUp { key } => {
             if control_for(key) is .Some(control) { .Send(.Press { control, down: false }) } else { .Pass }
         }
@@ -60,11 +74,13 @@ fn draw(a: App, mut v: ui.View<Msg>) {
 fn on(mut a: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match msg {
         .Press { control, down } => a.game.press(control, down)
+        .Letter { ch, down } => letter(mut a, ch, down)
         .Jump => a.game.jump()
-        .Pause => a.game.toggle_pause()
         .Enter => a.game.enter()
-        .Mute => a.muted = !a.muted
-        .Blur => if !a.demo { a.game.lose_focus() }
+        .Blur => {
+            a.letters.clear()
+            if !a.demo { a.game.lose_focus() }
+        }
         .Quit => cmds.quit()
     }
     move cmds

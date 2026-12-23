@@ -34,6 +34,7 @@ pub fn slot(c: asteroids.game.Cue) -> u64 {
         .Power => 13
         .ShieldHit => 14
         .Jump => 15
+        .Nova => 16
     }
 }
 
@@ -53,15 +54,16 @@ priv fn gain(c: asteroids.game.Cue) -> f32 {
         .Power => 0.25
         .ShieldHit => 0.4
         .Jump => 0.3
+        .Nova => 0.75
     }
 }
 
-pub const CUES: [asteroids.game.Cue; 15] = [
+pub const CUES: [asteroids.game.Cue; 16] = [
     asteroids.game.Cue.Shot, asteroids.game.Cue.Break(asteroids.game.Size.Large),
     asteroids.game.Cue.Break(asteroids.game.Size.Medium), asteroids.game.Cue.Break(asteroids.game.Size.Small),
     asteroids.game.Cue.Crash, asteroids.game.Cue.Return, asteroids.game.Cue.Wave, asteroids.game.Cue.Over,
     asteroids.game.Cue.Saucer, asteroids.game.Cue.SaucerDown, asteroids.game.Cue.Bolt, asteroids.game.Cue.ExtraLife,
-    asteroids.game.Cue.Power, asteroids.game.Cue.ShieldHit, asteroids.game.Cue.Jump,
+    asteroids.game.Cue.Power, asteroids.game.Cue.ShieldHit, asteroids.game.Cue.Jump, asteroids.game.Cue.Nova,
 ]
 
 /// Loads every sound. Call before `Speaker.open`.
@@ -97,6 +99,7 @@ pub fn samples(c: asteroids.game.Cue) -> Vec<f32> {
         .Bolt => notes([311.13f32, 233.08], 0.05)
         .ExtraLife => notes([523.25f32, 659.26, 783.99, 1046.5], 0.08)
         .Power => notes([659.26f32, 987.77], 0.07)
+        .Nova => boom(1.4, 5000.0, 66.0)
         .Jump => notes([329.63f32, 440.0, 587.33, 783.99, 1046.5], 0.035)
         .ShieldHit => notes([987.77f32, 493.88, 246.94], 0.06)
     }

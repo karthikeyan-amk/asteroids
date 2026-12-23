@@ -41,7 +41,7 @@ The game pauses by itself when you switch to another window.
 | Medium | 50 |
 | Small | 100 |
 | Saucer | 200 |
-| Hunter saucer (small, aims at you, from 4,000 points) | 1,000 |
+| Hunter saucer (small, aims at you, from 8,000 points) | 1,000 |
 
 Hits less than two seconds apart build a combo. Every four hits raise the multiplier, up to ×5. Your best score is saved on your Mac.
 
@@ -54,6 +54,7 @@ Saucers always drop one, and rocks sometimes do.
 | Teal, with a small circle | Shield: takes one hit for you |
 | Yellow, with three rays | Triple shot for 9 seconds |
 | Orange, with two arrows | Rapid fire for 9 seconds |
+| White, with a star | Nova: breaks everything near you |
 
 ## Build it yourself
 

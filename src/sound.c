@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CUES = 16, VOICES = 24, QUEUE = 64 };
+enum { CUES = 17, VOICES = 24, QUEUE = 64 };
 
 typedef struct { float *at; size_t len; } Clip;
 typedef struct { uint32_t cue; float gain, rate; } Play;

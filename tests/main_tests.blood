@@ -8,6 +8,18 @@ priv fn opened(mut a: App) -> ui.Scene<Msg> {
     w
 }
 
+/// A letter exactly as the macOS window reports it: its press is text, its release a key.
+priv fn typed(mut w: ui.Scene<Msg>, mut a: App, ch: i32) needs { ui.WindowHost } {
+    host(mut w, mut a, ui.engine.HostEvent { kind: ui.engine.EV_TEXT, mods: 0, a: 0, b: ch, t_ns: 1 })
+}
+priv fn released(mut w: ui.Scene<Msg>, mut a: App, ch: i32) needs { ui.WindowHost } {
+    host(mut w, mut a, ui.engine.HostEvent { kind: ui.engine.EV_KEY_UP, mods: 0, a: ch, b: 0, t_ns: 2 })
+}
+priv fn host(mut w: ui.Scene<Msg>, mut a: App, ev: ui.engine.HostEvent) needs { ui.WindowHost } {
+    let sh = ui.Window.headless(.Dark)
+    assert ui.engine.route_event_step_with(mut sh, ev, mut w, mut a, draw, on)
+}
+
 test "the game takes keyboard focus and Enter starts it" {
     let a = App { game: asteroids.game.Game.new(W, H, 3) }
     let w = opened(mut a)
@@ -17,24 +29,31 @@ test "the game takes keyboard focus and Enter starts it" {
 }
 
 test "arrow keys and Space reach the ship, and P pauses" {
-    let a = App { game: asteroids.game.Game.new(W, H, 3) }
-    let w = opened(mut a)
-    for key in [ui.KeyIn.Enter, ui.KeyIn.Up, ui.KeyIn.Space, ui.KeyIn.Left] {
-        w.input_with(mut a, .Key { key }, draw, on)
+    provide { ui.WindowHost } {
+        let a = App { game: asteroids.game.Game.new(W, H, 3) }
+        let w = opened(mut a)
+        for key in [ui.KeyIn.Enter, ui.KeyIn.Up, ui.KeyIn.Space, ui.KeyIn.Left] {
+            w.input_with(mut a, .Key { key }, draw, on)
+        }
+        assert a.game.keys.thrust && a.game.keys.fire && a.game.keys.left && !a.game.keys.right
+        typed(mut w, mut a, 'p')
+        assert a.game.phase == .Paused && !a.game.keys.thrust
     }
-    assert a.game.keys.thrust && a.game.keys.fire && a.game.keys.left && !a.game.keys.right
-    w.input_with(mut a, .Key { key: .Char { ch: 'p' } }, draw, on)
-    assert a.game.phase == .Paused && !a.game.keys.thrust
 }
 
 test "M mutes and unmutes without pausing" {
-    let a = App { game: asteroids.game.Game.new(W, H, 3) }
-    let w = opened(mut a)
-    w.input_with(mut a, .Key { key: .Enter }, draw, on)
-    w.input_with(mut a, .Key { key: .Char { ch: 'm' } }, draw, on)
-    assert a.muted && a.game.phase == .Playing
-    w.input_with(mut a, .Key { key: .Char { ch: 'm' } }, draw, on)
-    assert !a.muted
+    provide { ui.WindowHost } {
+        let a = App { game: asteroids.game.Game.new(W, H, 3) }
+        let w = opened(mut a)
+        w.input_with(mut a, .Key { key: .Enter }, draw, on)
+        typed(mut w, mut a, 'm')
+        assert a.muted && a.game.phase == .Playing
+        typed(mut w, mut a, 'm')
+        assert a.muted
+        released(mut w, mut a, 'm')
+        typed(mut w, mut a, 'm')
+        assert !a.muted
+    }
 }
 
 test "a key-up releases its control, and repeats are ignored" {
@@ -67,5 +86,19 @@ test "the best score is written to disk and read back" {
         assert asteroids.save.load("/saves") == 7650
         asteroids.save.store("/saves", 9000)
         assert asteroids.save.load("/saves") == 9000
+    }
+}
+
+test "W, A and D steer until released, with Caps Lock too, and S jumps" {
+    provide { ui.WindowHost } {
+        let a = App { game: asteroids.game.Game.new(W, H, 3) }
+        let w = opened(mut a)
+        w.input_with(mut a, .Key { key: .Enter }, draw, on)
+        for ch in [119i32, 97, 68] { typed(mut w, mut a, ch) }
+        assert a.game.keys.thrust && a.game.keys.left && a.game.keys.right
+        for ch in [119i32, 97, 100] { released(mut w, mut a, ch) }
+        assert !a.game.keys.thrust && !a.game.keys.left && !a.game.keys.right
+        typed(mut w, mut a, 's')
+        assert a.game.jump_wait > 0.0
     }
 }

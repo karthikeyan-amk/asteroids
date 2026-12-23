@@ -6,14 +6,14 @@
 - Left/Right or A/D turn, Up or W thrusts, Down or S jumps through hyperspace, Space fires, P pauses, M mutes, Enter starts or restarts, Esc quits.
 - The ship drifts. Everything wraps round the window edges.
 - Large rocks split into two medium, medium into two small. Scores: 20, 50, 100.
-- Three lives. After a crash the ship returns in the centre with 2.5 s of protection.
-- Wave n starts with 3 + n rocks, at most 10. Rocks never appear on top of the ship.
+- Three lives. After a crash the ship returns in the centre with 3 s of protection. A hit needs the ship to be inside the rock's drawn outline.
+- Wave n starts with 2 + n rocks, at most 10. Rocks never appear on top of the ship.
 - Look: glowing outlines on near-black, engine flame, particles, screen shake, twinkling stars.
 - Sound: shots, breaking rocks, crashes, the engine, and short tunes for a new wave, a new ship and game over.
-- Saucers arrive every 15 s and shoot at random. From 4,000 points they are small and aim.
-- Power-ups: a one-hit shield, triple shot and rapid fire. A crash loses them all.
+- Saucers arrive every 22 s and shoot at random. From 8,000 points they are small and aim.
+- Power-ups: a one-hit shield, triple shot, rapid fire and a nova blast. A crash loses them all.
 - Combo: every four hits less than 2 s apart raise the multiplier, up to 5.
-- An extra ship every 5,000 points, at most five. Rocks speed up by 6% a wave.
+- An extra ship every 5,000 points, at most five. Rocks speed up by 5% a wave.
 
 ## Approaches
 - **Native `ui` window (chosen):** smooth vector drawing, and it reports key releases.
