@@ -53,3 +53,7 @@ To watch the game play itself, run `./asteroids --demo`.
 | [`docs/design.md`](docs/design.md) | The design note |
 
 Speeds and the fire rate are at the top of `game.blood`. Run the tests with `blood test`.
+
+## License
+
+[MIT](LICENSE)
