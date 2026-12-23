@@ -59,3 +59,13 @@ test "a saved score survives, and a damaged file reads as zero" {
     assert asteroids.save.parse("12x") == 0
     assert asteroids.save.parse("99999999999999999999999") == 0
 }
+
+test "the best score is written to disk and read back" {
+    provide { std.sys.MemFs } {
+        assert asteroids.save.load("/saves") == 0
+        asteroids.save.store("/saves", 7650)
+        assert asteroids.save.load("/saves") == 7650
+        asteroids.save.store("/saves", 9000)
+        assert asteroids.save.load("/saves") == 9000
+    }
+}

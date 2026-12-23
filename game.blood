@@ -314,10 +314,12 @@ pub fn add_rock(mut g: Game, at: V2, size: Size) {
         .Medium => g.rng.span(65.0, 125.0)
         .Small => g.rng.span(100.0, 185.0)
     }
+    // Rocks get 6% faster each wave, up to 60%.
+    let pace = std.num.min(1.6, 1.0 + 0.06 * g.wave.saturating_sub(1).to_f32())
     let heading = g.rng.span(0.0, PI * 2.0)
     let rock = Rock {
         pos: at
-        vel: V2.polar(heading, speed)
+        vel: V2.polar(heading, speed * pace)
         size
         angle: g.rng.span(0.0, PI * 2.0)
         spin: g.rng.span(-1.1, 1.1)
