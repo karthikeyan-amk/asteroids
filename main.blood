@@ -1,0 +1,129 @@
+/// The window, the loop and the keys.
+namespace asteroids
+
+const W: f32 = 960.0
+const H: f32 = 640.0
+
+@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Pause, Enter, Blur, Quit }
+
+/// The game, and whether it is playing itself.
+struct App { game: asteroids.game.Game, demo: bool = false }
+
+fn control_for(key: ui.KeyIn) -> Option<asteroids.game.Control> {
+    match key {
+        .Left => .Some(.Left)
+        .Right => .Some(.Right)
+        .Up => .Some(.Thrust)
+        .Space => .Some(.Fire)
+        _ => .None
+    }
+}
+
+fn reply(kind: ui.InputKind) -> ui.Reply<Msg> {
+    match kind {
+        .Key { key, repeat } => {
+            if control_for(key) is .Some(control) {
+                return if repeat { .Take } else { .Send(.Press { control, down: true }) }
+            }
+            if repeat { return .Pass }
+            match key {
+                .Enter => .Send(.Enter)
+                .Escape => .Send(.Quit)
+                .Char { ch } => if ch == 'p' || ch == 'P' { .Send(.Pause) } else { .Pass }
+                _ => .Pass
+            }
+        }
+        .KeyUp { key } => {
+            if control_for(key) is .Some(control) { .Send(.Press { control, down: false }) } else { .Pass }
+        }
+        .Blur => .Send(.Blur)
+        _ => .Pass
+    }
+}
+
+fn draw(a: App, mut v: ui.View<Msg>) {
+    let bg = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x05060F, 1.0)) })
+    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v => asteroids.draw.frame(a.game, mut v) }
+    v.on_input { move e => reply(e.kind) }
+}
+
+fn on(mut a: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Press { control, down } => a.game.press(control, down)
+        .Pause => a.game.toggle_pause()
+        .Enter => a.game.enter()
+        .Blur => if !a.demo { a.game.lose_focus() }
+        .Quit => cmds.quit()
+    }
+    move cmds
+}
+
+/// Plays by itself: turn steadily, thrust in bursts, keep firing.
+fn autopilot(mut g: asteroids.game.Game) {
+    g.enter()
+    let t = (g.time * 10.0).to_u64()
+    g.press(.Fire, true)
+    g.press(.Left, t % 23 < 9)
+    g.press(.Right, t % 31 > 24)
+    g.press(.Thrust, t % 17 < 6)
+}
+
+fn millis(ns: u64) -> f64 { ns.to_f64() / 1_000_000.0 }
+fn seconds(ns: u64) -> f32 { (ns.to_f64() / 1_000_000_000.0).to_f32() }
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } { provide { ui.WindowHost } { play() } }
+
+fn play() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Stdio } {
+    let bench = std.os.args().contains("--bench")
+    let demo = bench || std.os.args().contains("--demo")
+    let offscreen = std.os.args().contains("--headless-render")
+    let sh = ui.Window.open(W, H, "Asteroids", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    if !sh.is_open() {
+        std.sys.Stdio.eprintln("asteroids: could not open a window")
+        return 2
+    }
+    defer sh.close()
+    let w = ui.Scene.new<Msg>(W, H)
+    let app = App { game: asteroids.game.Game.new(W, H, ui.WindowHost.now_ns() + 1), demo }
+    let none = ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }
+    let ev = std.buf.filled<ui.engine.HostEvent>(32, none)
+    let root = ui.key("root")
+    let last = ui.WindowHost.now_ns()
+    let gaps: Vec<u64> = []
+    let open = true
+    while open && !(bench && app.game.time > 10.0) {
+        w.invalidate()
+        let kind = w.step_host_with(app, mut sh, draw)
+        let _ = sh.present(mut w, kind, true)
+        // The keyboard goes to the focused node, so keep the game focused.
+        if w.focused() != root { w.input_with(mut app, .Focus { id: root }, draw, on) }
+        open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0, 32)
+            sh.poll_inputs_with(16, mut into, mut w, mut app, ui.OutlineText {}, draw, on)
+        }
+        // Rendering to a file runs as fast as it can, so step at a steady 60 a second there.
+        let now = ui.WindowHost.now_ns()
+        let gap = if offscreen { 16_666_667 } else { now.saturating_sub(last) }
+        last = now
+        if demo {
+            autopilot(mut app.game)
+        }
+        if bench { gaps.push(gap) }
+        let vp = w.vp()
+        app.game.resize(vp.w, vp.h)
+        app.game.advance(seconds(gap))
+    }
+    if bench { report(move gaps) }
+    0
+}
+
+/// Prints how evenly the demo's frames arrived.
+fn report(move gaps: Vec<u64>) needs { std.sys.Stdio } {
+    if gaps.is_empty() { return }
+    gaps.sort()
+    let n = gaps.len()
+    let mid = millis(gaps[n / 2])
+    let p99 = millis(gaps[n * 99 / 100])
+    let worst = millis(gaps[n - 1])
+    std.sys.Stdio.eprintln("frames $n, median $mid ms, 99% under $p99 ms, worst $worst ms")
+}

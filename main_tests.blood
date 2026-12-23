@@ -1,0 +1,44 @@
+namespace asteroids
+
+priv fn opened(mut a: App) -> ui.Scene<Msg> {
+    let w = ui.Scene.open<Msg>(64, W, H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut a, .Focus { id: ui.key("root") }, draw, on)
+    w
+}
+
+test "the game takes keyboard focus and Enter starts it" {
+    let a = App { game: asteroids.game.Game.new(W, H, 3) }
+    let w = opened(mut a)
+    assert w.focused() == ui.key("root")
+    w.input_with(mut a, .Key { key: .Enter }, draw, on)
+    assert a.game.phase == .Playing
+}
+
+test "arrow keys and Space reach the ship, and P pauses" {
+    let a = App { game: asteroids.game.Game.new(W, H, 3) }
+    let w = opened(mut a)
+    for key in [ui.KeyIn.Enter, ui.KeyIn.Up, ui.KeyIn.Space, ui.KeyIn.Left] {
+        w.input_with(mut a, .Key { key }, draw, on)
+    }
+    assert a.game.keys.thrust && a.game.keys.fire && a.game.keys.left && !a.game.keys.right
+    w.input_with(mut a, .Key { key: .Char { ch: 'p' } }, draw, on)
+    assert a.game.phase == .Paused && !a.game.keys.thrust
+}
+
+test "a key-up releases its control, and repeats are ignored" {
+    assert reply(.KeyUp { key: .Left }) is .Send(.Press { control: .Left, down: false })
+    assert reply(.Key { key: .Space, repeat: true }) is .Take
+}
+
+test "a crowded screen stays within every canvas limit" {
+    let a = App { game: asteroids.game.Game.new(W, H, 3) }
+    a.game.start()
+    for i in 0..40u64 { asteroids.game.add_rock(mut a.game, asteroids.game.V2 { x: 20.0 * i.to_f32(), y: 300.0 }, .Small) }
+    let p = asteroids.game.Particle { pos: asteroids.game.V2 { x: 400.0, y: 300.0 }, vel: asteroids.game.V2 {}, life: 1.0, full: 1.0, hue: 0 }
+    for _ in 0..asteroids.game.MAX_PARTICLES { a.game.particles.push(p) }
+    let w = opened(mut a)
+    for c in w.slab.v.decl.canvases { assert c.dropped == 0 }
+    assert w.slab.v.decl.canvases.len() >= 9
+}

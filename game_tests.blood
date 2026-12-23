@@ -1,0 +1,164 @@
+namespace asteroids.game
+
+priv fn playing() -> Game {
+    let g = Game.new(960.0, 640.0, 7)
+    g.start()
+    g.rocks.clear()
+    g.wave_wait = 1000.0
+    g.ship.protected = 0.0
+    g
+}
+priv fn rock_at(x: f32, y: f32, size: Size) -> Rock {
+    Rock { pos: V2 { x, y }, vel: V2 {}, size }
+}
+priv fn run(mut g: Game, steps: u64) { for _ in 0..steps { g.step() } }
+
+test "starting gives three lives and a first wave of four rocks" {
+    let g = Game.new(960.0, 640.0, 7)
+    assert g.phase == .Title
+    g.enter()
+    assert g.phase == .Playing && g.lives == 3 && g.wave == 1 && g.rocks.len() == 4
+}
+
+test "new rocks keep away from the ship" {
+    for seed in 1..60u64 {
+        let g = Game.new(960.0, 640.0, seed)
+        g.start()
+        for r in g.rocks { assert r.pos.dist2(g.ship.pos) > 190.0 * 190.0 }
+    }
+}
+
+test "the ship drifts after thrust stops" {
+    let g = playing()
+    g.press(.Thrust, true)
+    run(mut g, 60)
+    g.press(.Thrust, false)
+    let y = g.ship.pos.y
+    run(mut g, 30)
+    assert g.ship.pos.y < y - 5.0
+}
+
+test "left and right turn opposite ways" {
+    let g = playing()
+    let a = g.ship.angle
+    g.press(.Left, true)
+    run(mut g, 10)
+    assert g.ship.angle < a
+    g.press(.Left, false)
+    g.press(.Right, true)
+    run(mut g, 20)
+    assert g.ship.angle > a
+}
+
+test "objects wrap at both edges" {
+    assert wrap(-11.0, 100.0, 10.0) == 110.0
+    assert wrap(111.0, 100.0, 10.0) == -10.0
+    assert wrap(50.0, 100.0, 10.0) == 50.0
+}
+
+test "a large rock splits into two medium rocks and scores 20" {
+    let g = playing()
+    g.rocks.push(rock_at(480.0, 200.0, .Large))
+    g.shots.push(Shot { pos: V2 { x: 480.0, y: 200.0 }, vel: V2 {}, life: 1.0 })
+    g.step()
+    assert g.score == 20 && g.rocks.len() == 2 && g.shots.is_empty()
+    for r in g.rocks { assert r.size == .Medium }
+}
+
+test "a small rock is destroyed and scores 100" {
+    let g = playing()
+    g.rocks.push(rock_at(480.0, 200.0, .Small))
+    g.shots.push(Shot { pos: V2 { x: 480.0, y: 200.0 }, vel: V2 {}, life: 1.0 })
+    g.step()
+    assert g.score == 100 && g.rocks.is_empty()
+}
+
+test "one bullet destroys only one of two overlapping rocks" {
+    let g = playing()
+    g.rocks.push(rock_at(480.0, 200.0, .Small))
+    g.rocks.push(rock_at(482.0, 200.0, .Small))
+    g.shots.push(Shot { pos: V2 { x: 481.0, y: 200.0 }, vel: V2 {}, life: 1.0 })
+    g.step()
+    assert g.score == 100 && g.rocks.len() == 1
+}
+
+test "a tap of fire between frames still shoots once" {
+    let g = playing()
+    g.press(.Fire, true)
+    g.press(.Fire, false)
+    run(mut g, 40)
+    assert g.shots.len() == 1
+}
+
+test "holding fire repeats and bullets expire" {
+    let g = playing()
+    g.press(.Fire, true)
+    run(mut g, 60)
+    assert g.shots.len() >= 2 && g.shots.len() <= 4
+    g.press(.Fire, false)
+    run(mut g, 130)
+    assert g.shots.is_empty()
+}
+
+test "a crash costs a life and the ship returns protected" {
+    let g = playing()
+    g.rocks.push(rock_at(480.0, 320.0, .Small))
+    g.step()
+    assert g.lives == 2 && !g.ship.alive
+    run(mut g, 180)
+    assert g.ship.alive && g.ship.protected > 0.0
+    g.rocks.push(rock_at(480.0, 320.0, .Small))
+    g.step()
+    assert g.lives == 2
+}
+
+test "the last crash ends the game and Enter restarts it" {
+    let g = playing()
+    g.lives = 1
+    g.rocks.push(rock_at(480.0, 320.0, .Small))
+    g.step()
+    assert g.phase == .Over && g.lives == 0
+    g.enter()
+    assert g.phase == .Playing && g.lives == 3 && g.score == 0
+}
+
+test "clearing the rocks brings a bigger wave" {
+    let g = playing()
+    g.wave_wait = 0.05
+    run(mut g, 10)
+    assert g.wave == 2 && g.rocks.len() == 5
+}
+
+test "a long stall advances at most a tenth of a second" {
+    let g = playing()
+    let t = g.time
+    g.advance(30.0)
+    assert g.time - t < 0.11 && g.time - t > 0.08
+}
+
+test "losing focus releases keys and pauses" {
+    let g = playing()
+    g.press(.Thrust, true)
+    g.press(.Fire, true)
+    g.lose_focus()
+    assert g.phase == .Paused && !g.keys.thrust && !g.keys.fire
+    let t = g.time
+    g.advance(0.05)
+    assert g.time == t
+}
+
+test "shrinking the window brings objects back inside" {
+    let g = playing()
+    g.rocks.push(rock_at(940.0, 620.0, .Large))
+    g.ship.pos = V2 { x: 900.0, y: 600.0 }
+    g.resize(400.0, 300.0)
+    g.step()
+    assert g.rocks[0].pos.x <= 446.0 && g.rocks[0].pos.y <= 346.0
+    assert g.ship.pos.x <= 412.0 && g.ship.pos.y <= 312.0
+}
+
+test "particles never pass their cap" {
+    let g = playing()
+    for _ in 0..30u64 { burst(mut g, V2 {}, 60, 100.0, 1.0, 0) }
+    assert g.particles.len() == MAX_PARTICLES
+}

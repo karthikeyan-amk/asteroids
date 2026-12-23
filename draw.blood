@@ -1,0 +1,161 @@
+/// Turns a `Game` into canvases and text.
+namespace asteroids.draw
+
+/// A canvas holds 256 strokes and a rock takes 30 (ten edges, three strokes each).
+priv const ROCKS_PER_CANVAS: u64 = 8
+priv const STARS: u64 = 90
+priv const HULL: [(f32, f32); 4] = [(0.0, 16.0), (2.5, 13.0), (3.1415927, 6.0), (-2.5, 13.0)]
+
+priv fn rock_ink() -> ui.Color { ui.Color.from_rgb(0x9FB4FF, 1.0) }
+priv fn ship_ink() -> ui.Color { ui.Color.from_rgb(0x7CF5E6, 1.0) }
+priv fn flame_ink() -> ui.Color { ui.Color.from_rgb(0xFFA94D, 1.0) }
+priv fn shot_ink() -> ui.Color { ui.Color.from_rgb(0xFFF3A3, 1.0) }
+
+priv fn pt(p: asteroids.game.V2, off: asteroids.game.V2) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(p.x + off.x, p.y + off.y)
+}
+
+/// A bright line over two wide faint ones, which reads as a glow.
+priv fn glow(mut c: ui.canvas.Ctx, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color, alpha: f32) {
+    c.line(a, b, ui.canvas.StrokeStyle { width: 13.0, ink: ink.with_alpha(0.025 * alpha), caps: ui.CAP_ROUND })
+    c.line(a, b, ui.canvas.StrokeStyle { width: 6.0, ink: ink.with_alpha(0.07 * alpha), caps: ui.CAP_ROUND })
+    c.line(a, b, ui.canvas.StrokeStyle { width: 1.8, ink: ink.with_alpha(alpha), caps: ui.CAP_ROUND })
+}
+
+/// The same pseudo-random star every frame, placed as a fraction of the window.
+priv fn stars(mut c: ui.canvas.Ctx, w: f32, h: f32) {
+    let rng = asteroids.game.Rng.seeded(4242)
+    for i in 0..STARS {
+        let x = rng.unit() * w
+        let y = rng.unit() * h
+        let a = rng.span(0.15, 0.7)
+        let period: u64 = 1_800_000_000 + (i % 7) * 600_000_000
+        let st = ui.canvas.StrokeStyle {
+            width: rng.span(1.0, 2.3), ink: ui.Color.from_rgb(0xD6DEFF, a), caps: ui.CAP_ROUND
+            drift: .Breathe { period_ns: period, low: 0.35 }
+        }
+        c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 0.1, y), st)
+    }
+}
+
+priv fn rock(mut c: ui.canvas.Ctx, r: asteroids.game.Rock, off: asteroids.game.V2) {
+    let n = asteroids.game.VERTS
+    let turn = asteroids.game.PI * 2.0 / n.to_f32()
+    for i in 0..n {
+        let j = (i + 1) % n
+        let a = r.pos.plus(asteroids.game.V2.polar(r.angle + turn * i.to_f32(), r.size.radius() * r.shape[i]))
+        let b = r.pos.plus(asteroids.game.V2.polar(r.angle + turn * j.to_f32(), r.size.radius() * r.shape[j]))
+        glow(mut c, pt(a, off), pt(b, off), rock_ink(), 0.95)
+    }
+}
+
+priv fn hull(mut c: ui.canvas.Ctx, at: asteroids.game.V2, angle: f32, k: f32, alpha: f32) {
+    for i in 0..4u64 {
+        let p = HULL[i]
+        let q = HULL[(i + 1) % 4]
+        let a = at.plus(asteroids.game.V2.polar(angle + p.0, p.1 * k))
+        let b = at.plus(asteroids.game.V2.polar(angle + q.0, q.1 * k))
+        glow(mut c, pt(a, asteroids.game.V2 {}), pt(b, asteroids.game.V2 {}), ship_ink(), alpha)
+    }
+}
+
+/// At most `MAX_PARTICLES` (220) strokes.
+priv fn sparks(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game.V2) {
+    for p in g.particles {
+        let ink = match p.hue { 1 => flame_ink(), 2 => ship_ink(), _ => rock_ink() }
+        let tail = p.pos.plus(p.vel.times(-0.03))
+        c.line(pt(tail, off), pt(p.pos, off), ui.canvas.StrokeStyle {
+            width: 2.0, ink: ink.with_alpha(ui.clamp01(p.life / p.full)), caps: ui.CAP_ROUND
+        })
+    }
+}
+
+/// The ship, its engine flame and its shots.
+priv fn action(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game.V2) {
+    for s in g.shots {
+        let tail = s.pos.plus(s.vel.times(-0.018))
+        glow(mut c, pt(tail, off), pt(s.pos, off), shot_ink(), 1.0)
+    }
+    let s = g.ship
+    if !s.alive || g.phase is .Title { return }
+    let blink = s.protected > 0.0 && (g.time * 9.0).to_u64() % 2 == 0
+    hull(mut c, s.pos.plus(off), s.angle, 1.0, if blink { 0.3 } else { 1.0 })
+    if s.protected > 0.0 {
+        let ring = ui.canvas.StrokeStyle { width: 1.2, ink: ship_ink().with_alpha(0.35) }
+        c.arc(pt(s.pos, off), 25.0, 0.0, asteroids.game.PI * 2.0, ring)
+    }
+    if s.thrusting {
+        let len = 17.0 + 7.0 * std.f32.sin(g.time * 70.0)
+        let back = s.angle + asteroids.game.PI
+        let tip = s.pos.plus(asteroids.game.V2.polar(back, len))
+        for side in [-0.5f32, 0.5] {
+            let root = s.pos.plus(asteroids.game.V2.polar(back + side, 9.0))
+            glow(mut c, pt(root, off), pt(tip, off), flame_ink(), 0.95)
+        }
+    }
+}
+
+priv fn shake_offset(g: asteroids.game.Game) -> asteroids.game.V2 {
+    asteroids.game.V2 {
+        x: std.f32.sin(g.time * 83.0) * g.shake
+        y: std.f32.cos(g.time * 71.0) * g.shake
+    }
+}
+
+/// Draws one frame. Keys arrive at the "root" node, which `keys` turns into messages.
+pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
+    let size = ui.Size { w: g.w, h: g.h }
+    let off = shake_offset(g)
+    v.canvas("stars", size) { mut c, _ => stars(mut c, g.w, g.h) }
+    let groups = (g.rocks.len() + ROCKS_PER_CANVAS - 1) / ROCKS_PER_CANVAS
+    for k in 0..groups {
+        v.canvas("rocks${k}", size) { mut c, _ =>
+            let from = k * ROCKS_PER_CANVAS
+            for i in from..std.num.min(from + ROCKS_PER_CANVAS, g.rocks.len()) {
+                rock(mut c, g.rocks[i], off)
+            }
+        }
+    }
+    v.canvas("sparks", size) { mut c, _ => sparks(mut c, g, off) }
+    v.canvas("action", size) { mut c, _ => action(mut c, g, off) }
+    if !(g.phase is .Title) { hud(g, mut v) }
+    match g.phase {
+        .Title => panel(g, mut v, "ASTEROIDS", "Press Enter to start")
+        .Paused => panel(g, mut v, "PAUSED", "Press P or Enter to resume")
+        .Over => panel(g, mut v, "GAME OVER", "Score ${g.score}   ·   Best ${g.best}   ·   Enter to play again")
+        .Playing => {}
+    }
+}
+
+priv fn text_style(size_pt: f32, face: u8, rgb: u32, alpha: f32) -> ui.Style {
+    ui.Style { font: ui.Font.sized(size_pt, face), color: .Some(ui.Color.from_rgb(rgb, alpha)) }
+}
+
+priv fn hud<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
+    let num = v.style(text_style(22.0, ui.FACE_TABULAR_MONO, 0xEAF0FF, 1.0))
+    let dim = v.style(text_style(13.0, ui.FACE_MEDIUM, 0x8C9AC8, 1.0))
+    v.row("hud", ui.Box { pad: ui.Insets.xy(24.0, 18.0), align: .Center }) { mut v =>
+        v.text("score", "${g.score}", num)
+        v.space()
+        v.text("wave", "Wave ${g.wave}", dim)
+        v.space()
+        v.canvas("lives", ui.Size { w: 78.0, h: 28.0 }) { mut c, _ =>
+            for i in 0..std.num.min(g.lives, 3) {
+                let at = asteroids.game.V2 { x: 64.0 - 25.0 * i.to_f32(), y: 15.0 }
+                hull(mut c, at, asteroids.game.PI * -0.5, 0.62, 0.9)
+            }
+        }
+    }
+}
+
+priv fn panel<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>, title: str, line: str) {
+    let big = v.style(text_style(54.0, ui.FACE_BOLD, 0xEAF0FF, 1.0))
+    let mid = v.style(text_style(17.0, ui.FACE_MEDIUM, 0x7CF5E6, 1.0))
+    let dim = v.style(text_style(13.0, ui.FACE_REGULAR, 0x8C9AC8, 1.0))
+    let box = ui.Box { h: .Fixed(g.h), align: .Center, justify: .Center, gap: 14.0 }
+    v.col("panel", box) { mut v =>
+        v.text("title", title, big)
+        v.text("line", line, mid)
+        v.text("help", "←  → turn     ↑ thrust     Space fire     P pause     Esc quit", dim)
+    }
+}

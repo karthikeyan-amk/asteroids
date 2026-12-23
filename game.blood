@@ -1,0 +1,390 @@
+/// The rules of the game. Nothing here knows about windows, clocks or drawing.
+namespace asteroids.game
+
+pub const STEP: f32 = 0.008333333
+pub const MAX_FRAME: f32 = 0.1
+pub const PI: f32 = 3.1415927
+pub const SHIP_R: f32 = 12.0
+pub const VERTS: u64 = 10
+pub const MAX_PARTICLES: u64 = 220
+pub const PROTECTED_S: f32 = 2.5
+
+priv const TURN: f32 = 4.4
+priv const THRUST: f32 = 430.0
+priv const DRAG: f32 = 0.55
+priv const MAX_SPEED: f32 = 460.0
+priv const SHOT_SPEED: f32 = 640.0
+priv const SHOT_LIFE: f32 = 0.85
+priv const COOLDOWN: f32 = 0.17
+priv const RESPAWN_S: f32 = 1.4
+priv const WAVE_GAP_S: f32 = 1.6
+priv const SAFE_DIST: f32 = 190.0
+
+@derive(Copy, Eq, Show) pub enum Phase { Title, Playing, Paused, Over }
+@derive(Copy, Eq, Show) pub enum Size { Large, Medium, Small }
+@derive(Copy, Eq, Show) pub enum Control { Left, Right, Thrust, Fire }
+
+/// A small xorshift generator, so a seed always replays the same game.
+@derive(Copy) pub struct Rng { pub s: u64 = 88172645463325252 }
+
+pub fn Rng.seeded(seed: u64) -> Rng { Rng { s: (seed ^ 88172645463325252) | 1 } }
+
+/// The next number in [0, 1).
+pub fn Rng.unit(mut r: Rng) -> f32 {
+    r.s = r.s ^ (r.s << 13)
+    r.s = r.s ^ (r.s >> 7)
+    r.s = r.s ^ (r.s << 17)
+    (r.s >> 44).to_f32() / 1048576.0
+}
+
+pub fn Rng.span(mut r: Rng, lo: f32, hi: f32) -> f32 { lo + (hi - lo) * r.unit() }
+
+@derive(Copy) pub struct V2 { pub x: f32 = 0.0, pub y: f32 = 0.0 }
+
+pub fn V2.polar(angle: f32, len: f32) -> V2 {
+    V2 { x: std.f32.cos(angle) * len, y: std.f32.sin(angle) * len }
+}
+pub fn V2.plus(a: V2, b: V2) -> V2 { V2 { x: a.x + b.x, y: a.y + b.y } }
+pub fn V2.times(a: V2, k: f32) -> V2 { V2 { x: a.x * k, y: a.y * k } }
+pub fn V2.dist2(a: V2, b: V2) -> f32 {
+    let dx = a.x - b.x
+    let dy = a.y - b.y
+    dx * dx + dy * dy
+}
+
+@derive(Copy) pub struct Ship {
+    pub pos: V2 = V2 {}
+    pub vel: V2 = V2 {}
+    pub angle: f32 = -1.5707964
+    pub alive: bool = true
+    pub protected: f32 = PROTECTED_S
+    pub wait: f32 = 0.0
+    pub thrusting: bool = false
+}
+
+@derive(Copy) pub struct Rock {
+    pub pos: V2
+    pub vel: V2
+    pub size: Size
+    pub angle: f32 = 0.0
+    pub spin: f32 = 0.0
+    pub shape: [f32; 10] = [1.0; 10]
+    pub dead: bool = false
+}
+
+@derive(Copy) pub struct Shot { pub pos: V2, pub vel: V2, pub life: f32 }
+
+/// `hue` picks the colour: 0 rock, 1 flame, 2 ship.
+@derive(Copy) pub struct Particle { pub pos: V2, pub vel: V2, pub life: f32, pub full: f32, pub hue: u8 }
+
+@derive(Copy) pub struct Keys {
+    pub left: bool = false
+    pub right: bool = false
+    pub thrust: bool = false
+    pub fire: bool = false
+}
+
+pub struct Game {
+    pub w: f32
+    pub h: f32
+    pub phase: Phase = .Title
+    pub score: u64 = 0
+    pub best: u64 = 0
+    pub lives: u64 = 3
+    pub wave: u64 = 0
+    pub ship: Ship = Ship {}
+    pub rocks: Vec<Rock> = []
+    pub shots: Vec<Shot> = []
+    pub particles: Vec<Particle> = []
+    pub keys: Keys = Keys {}
+    pub shake: f32 = 0.0
+    pub time: f32 = 0.0
+    pub rng: Rng = Rng {}
+    priv tapped: bool = false
+    priv cooldown: f32 = 0.0
+    priv wave_wait: f32 = 0.0
+    priv debt: f32 = 0.0
+}
+
+pub fn Size.radius(s: Size) -> f32 {
+    match s { .Large => 46.0, .Medium => 27.0, .Small => 15.0 }
+}
+pub fn Size.points(s: Size) -> u64 {
+    match s { .Large => 20, .Medium => 50, .Small => 100 }
+}
+priv fn smaller(s: Size) -> Option<Size> {
+    match s { .Large => .Some(.Medium), .Medium => .Some(.Small), .Small => .None }
+}
+
+/// A game on its title screen, with rocks already drifting behind the text.
+pub fn Game.new(w: f32, h: f32, seed: u64) -> Game {
+    let g = Game { w, h, rng: Rng.seeded(seed) }
+    g.ship.pos = center(g)
+    add_rocks(mut g, 6)
+    g
+}
+
+priv fn center(g: Game) -> V2 { V2 { x: g.w * 0.5, y: g.h * 0.5 } }
+
+pub fn Game.start(mut g: Game) {
+    g.phase = .Playing
+    g.score = 0
+    g.lives = 3
+    g.wave = 0
+    g.rocks.clear()
+    g.shots.clear()
+    g.particles.clear()
+    g.keys = Keys {}
+    g.tapped = false
+    g.cooldown = 0.0
+    g.shake = 0.0
+    g.ship = Ship { pos: center(g) }
+    next_wave(mut g)
+}
+
+/// Starts from the title or the game-over screen, and resumes a paused game.
+pub fn Game.enter(mut g: Game) {
+    match g.phase {
+        .Title | .Over => g.start()
+        .Paused => g.phase = .Playing
+        .Playing => {}
+    }
+}
+
+pub fn Game.toggle_pause(mut g: Game) {
+    match g.phase {
+        .Playing => g.lose_focus()
+        .Paused => g.phase = .Playing
+        _ => {}
+    }
+}
+
+/// Releases every key, because their key-up events will not arrive, and pauses.
+pub fn Game.lose_focus(mut g: Game) {
+    g.keys = Keys {}
+    g.tapped = false
+    if g.phase is .Playing { g.phase = .Paused }
+}
+
+pub fn Game.press(mut g: Game, c: Control, down: bool) {
+    match c {
+        .Left => g.keys.left = down
+        .Right => g.keys.right = down
+        .Thrust => g.keys.thrust = down
+        .Fire => {
+            if down && !g.keys.fire { g.tapped = true }
+            g.keys.fire = down
+        }
+    }
+}
+
+pub fn Game.resize(mut g: Game, w: f32, h: f32) {
+    if w < 1.0 || h < 1.0 { return }
+    g.w = w
+    g.h = h
+}
+
+/// Advances by `dt` seconds of real time in fixed steps. A long stall is cut to `MAX_FRAME`.
+pub fn Game.advance(mut g: Game, dt: f32) {
+    if g.phase is .Paused { return }
+    g.debt += if dt > MAX_FRAME { MAX_FRAME } else if dt > 0.0 { dt } else { 0.0 }
+    while g.debt >= STEP {
+        g.debt -= STEP
+        g.step()
+    }
+}
+
+pub fn Game.step(mut g: Game) {
+    g.time += STEP
+    g.shake = std.num.max(0.0, g.shake - STEP * 26.0)
+    move_rocks(mut g)
+    move_particles(mut g)
+    if !(g.phase is .Playing) { return }
+    steer(mut g)
+    fire(mut g)
+    move_shots(mut g)
+    hit_rocks(mut g)
+    crash(mut g)
+    if g.rocks.is_empty() {
+        g.wave_wait -= STEP
+        if g.wave_wait <= 0.0 { next_wave(mut g) }
+    }
+}
+
+/// Wraps a coordinate once an object of radius `r` is fully outside `0..size`.
+pub fn wrap(x: f32, size: f32, r: f32) -> f32 {
+    if x < 0.0 - r { size + r } else if x > size + r { 0.0 - r } else { x }
+}
+priv fn wrap_pos(p: V2, g_w: f32, g_h: f32, r: f32) -> V2 {
+    V2 { x: wrap(p.x, g_w, r), y: wrap(p.y, g_h, r) }
+}
+
+priv fn next_wave(mut g: Game) {
+    g.wave += 1
+    g.wave_wait = WAVE_GAP_S
+    add_rocks(mut g, std.num.min(10, 3 + g.wave))
+}
+
+priv fn add_rocks(mut g: Game, n: u64) {
+    for _ in 0..n {
+        // Try for a spot away from the ship; a tiny window falls back to the far corner.
+        let at = V2 {}
+        for _ in 0..24u64 {
+            let p = V2 { x: g.rng.span(0.0, g.w), y: g.rng.span(0.0, g.h) }
+            if p.dist2(g.ship.pos) > SAFE_DIST * SAFE_DIST { at = p; break }
+        }
+        add_rock(mut g, at, .Large)
+    }
+}
+
+pub fn add_rock(mut g: Game, at: V2, size: Size) {
+    let speed = match size {
+        .Large => g.rng.span(35.0, 75.0)
+        .Medium => g.rng.span(65.0, 125.0)
+        .Small => g.rng.span(100.0, 185.0)
+    }
+    let heading = g.rng.span(0.0, PI * 2.0)
+    let rock = Rock {
+        pos: at
+        vel: V2.polar(heading, speed)
+        size
+        angle: g.rng.span(0.0, PI * 2.0)
+        spin: g.rng.span(-1.1, 1.1)
+    }
+    for i in 0..VERTS { rock.shape[i] = g.rng.span(0.74, 1.12) }
+    g.rocks.push(rock)
+}
+
+priv fn burst(mut g: Game, at: V2, n: u64, speed: f32, life: f32, hue: u8) {
+    for _ in 0..n {
+        if g.particles.len() >= MAX_PARTICLES { return }
+        let heading = g.rng.span(0.0, PI * 2.0)
+        let v = V2.polar(heading, g.rng.span(speed * 0.2, speed))
+        let l = g.rng.span(life * 0.4, life)
+        g.particles.push(Particle { pos: at, vel: v, life: l, full: l, hue })
+    }
+}
+
+priv fn move_rocks(mut g: Game) {
+    let w = g.w
+    let h = g.h
+    for r in mut g.rocks {
+        r.pos = wrap_pos(r.pos.plus(r.vel.times(STEP)), w, h, r.size.radius())
+        r.angle += r.spin * STEP
+    }
+}
+
+priv fn move_particles(mut g: Game) {
+    for p in mut g.particles {
+        p.pos = p.pos.plus(p.vel.times(STEP))
+        p.vel = p.vel.times(1.0 - 1.4 * STEP)
+        p.life -= STEP
+    }
+    g.particles.retain { p => p.life > 0.0 }
+}
+
+priv fn move_shots(mut g: Game) {
+    let w = g.w
+    let h = g.h
+    for s in mut g.shots {
+        s.pos = wrap_pos(s.pos.plus(s.vel.times(STEP)), w, h, 2.0)
+        s.life -= STEP
+    }
+    g.shots.retain { s => s.life > 0.0 }
+}
+
+priv fn steer(mut g: Game) {
+    let s = g.ship
+    if !s.alive {
+        s.wait -= STEP
+        g.ship = if s.wait <= 0.0 { Ship { pos: center(g) } } else { s }
+        return
+    }
+    if g.keys.left { s.angle -= TURN * STEP }
+    if g.keys.right { s.angle += TURN * STEP }
+    s.thrusting = g.keys.thrust
+    s.vel = s.vel.times(1.0 - DRAG * STEP)
+    if s.thrusting {
+        s.vel = s.vel.plus(V2.polar(s.angle, THRUST * STEP))
+        let speed = std.f32.sqrt(s.vel.dist2(V2 {}))
+        if speed > MAX_SPEED { s.vel = s.vel.times(MAX_SPEED / speed) }
+        if g.particles.len() < MAX_PARTICLES && g.rng.unit() < 0.45 {
+            let aim = s.angle + PI + g.rng.span(-0.32, 0.32)
+            let l = g.rng.span(0.18, 0.45)
+            g.particles.push(Particle {
+                pos: s.pos.plus(V2.polar(s.angle + PI, SHIP_R))
+                vel: s.vel.plus(V2.polar(aim, g.rng.span(90.0, 210.0)))
+                life: l, full: l, hue: 1
+            })
+        }
+    }
+    s.pos = wrap_pos(s.pos.plus(s.vel.times(STEP)), g.w, g.h, SHIP_R)
+    s.protected = std.num.max(0.0, s.protected - STEP)
+    g.ship = s
+}
+
+priv fn fire(mut g: Game) {
+    g.cooldown = std.num.max(0.0, g.cooldown - STEP)
+    if !g.ship.alive { g.tapped = false; return }
+    if !(g.keys.fire || g.tapped) || g.cooldown > 0.0 { return }
+    g.tapped = false
+    g.cooldown = COOLDOWN
+    let s = g.ship
+    g.shots.push(Shot {
+        pos: s.pos.plus(V2.polar(s.angle, SHIP_R + 4.0))
+        vel: s.vel.plus(V2.polar(s.angle, SHOT_SPEED))
+        life: SHOT_LIFE
+    })
+}
+
+priv fn hit_rocks(mut g: Game) {
+    for i in 0..g.shots.len() {
+        let at = g.shots[i].pos
+        for j in 0..g.rocks.len() {
+            let r = g.rocks[j].size.radius()
+            if g.rocks[j].dead || at.dist2(g.rocks[j].pos) > r * r { continue }
+            g.shots[i].life = 0.0
+            break_rock(mut g, j)
+            break
+        }
+    }
+    g.shots.retain { s => s.life > 0.0 }
+    g.rocks.retain { r => !r.dead }
+}
+
+priv fn break_rock(mut g: Game, j: u64) {
+    g.rocks[j].dead = true
+    let r = g.rocks[j]
+    g.score += r.size.points()
+    if g.score > g.best { g.best = g.score }
+    let (n, kick): (u64, f32) = match r.size {
+        .Large => (26, 7.0)
+        .Medium => (16, 4.0)
+        .Small => (10, 2.0)
+    }
+    g.shake = std.num.max(g.shake, kick)
+    burst(mut g, r.pos, n, 190.0, 0.8, 0)
+    if smaller(r.size) is .Some(next) {
+        add_rock(mut g, r.pos, next)
+        add_rock(mut g, r.pos, next)
+    }
+}
+
+priv fn crash(mut g: Game) {
+    let s = g.ship
+    if !s.alive || s.protected > 0.0 { return }
+    for j in 0..g.rocks.len() {
+        let reach = g.rocks[j].size.radius() * 0.9 + SHIP_R * 0.7
+        if s.pos.dist2(g.rocks[j].pos) > reach * reach { continue }
+        g.ship.alive = false
+        g.ship.thrusting = false
+        g.ship.wait = RESPAWN_S
+        g.shake = 14.0
+        burst(mut g, s.pos, 60, 280.0, 1.3, 2)
+        break_rock(mut g, j)
+        g.rocks.retain { r => !r.dead }
+        g.lives -= 1
+        if g.lives == 0 { g.phase = .Over }
+        return
+    }
+}
