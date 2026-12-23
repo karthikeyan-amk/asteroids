@@ -4,7 +4,7 @@ namespace asteroids
 const W: f32 = 960.0
 const H: f32 = 640.0
 
-@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Letter { ch: u32, down: bool }, AutoFire { on: bool }, Jump, Enter, Blur, Quit }
+@derive(Copy) pub enum Msg { Press { control: asteroids.game.Control, down: bool }, Letter { ch: u32, down: bool }, AutoFire { on: bool }, Sound { on: bool }, Jump, Enter, Blur, Quit }
 
 /// The game, and whether it is playing itself.
 struct App { game: asteroids.game.Game, demo: bool = false, muted: bool = false, letters: Vec<u32> = [] }
@@ -67,7 +67,13 @@ fn reply(kind: ui.InputKind) -> ui.Reply<Msg> {
 
 fn draw(a: App, mut v: ui.View<Msg>) {
     let bg = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x05060F, 1.0)) })
-    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v => asteroids.draw.frame(a.game, mut v, .AutoFire { on: true }, .AutoFire { on: false }) }
+    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v => 
+        let act = asteroids.menu.Actions<Msg> {
+            play: .Enter, auto: .AutoFire { on: true }, manual: .AutoFire { on: false }
+            sound: .Sound { on: true }, silent: .Sound { on: false }
+        }
+        asteroids.draw.frame(a.game, a.muted, mut v, move act)
+    }
     v.on_input { move e => reply(e.kind) }
 }
 
@@ -76,6 +82,7 @@ fn on(mut a: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Press { control, down } => a.game.press(control, down)
         .Letter { ch, down } => letter(mut a, ch, down)
         .AutoFire { on } => a.game.auto_fire = on
+        .Sound { on } => a.muted = !on
         .Jump => a.game.jump()
         .Enter => a.game.enter()
         .Blur => {

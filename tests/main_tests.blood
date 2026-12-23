@@ -103,12 +103,11 @@ test "W, A and D steer until released, with Caps Lock too, and S jumps" {
     }
 }
 
-/// Presses and releases the mouse in the middle of a shooting button.
-priv fn click(mut w: ui.Scene<Msg>, mut a: App, key: str) {
+/// Presses and releases the mouse in the middle of a menu button.
+priv fn click(mut w: ui.Scene<Msg>, mut a: App, id: ui.Id) {
     let sh = ui.FakeShell {}
     w.invalidate()
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    let id = ui.key("root").child("panel").child("modes").child(key)
     assert w.slab.v.decl.find(id) is .Some(_)
     assert w.slab.shown.find(id) is .Some(_)
     let .Some(r) = w.rect_of(id) else { assert false; return }
@@ -119,21 +118,44 @@ priv fn click(mut w: ui.Scene<Msg>, mut a: App, key: str) {
     w.input_with(mut a, .Up { x, y }, draw, on)
 }
 
+priv fn option(row: str, half: str) -> ui.Id {
+    ui.key("root").child("corners").child("row").child("options").child(row).child(half)
+}
+
+test "clicking Play starts, resumes and restarts, and the sound switch works" {
+    let a = App { game: asteroids.game.Game.new(W, H, 3) }
+    let w = opened(mut a)
+    let play = ui.key("root").child("panel").child("play")
+    click(mut w, mut a, option("sound", "b"))
+    assert a.muted && a.game.phase == .Title
+    click(mut w, mut a, option("sound", "a"))
+    assert !a.muted
+    click(mut w, mut a, play)
+    assert a.game.phase == .Playing
+    a.game.toggle_pause()
+    a.game.score = 70
+    click(mut w, mut a, play)
+    assert a.game.phase == .Playing && a.game.score == 70
+    a.game.phase = .Over
+    click(mut w, mut a, play)
+    assert a.game.phase == .Playing && a.game.score == 0
+}
+
 test "clicking picks automatic or Space-key shooting, and F no longer changes it" {
     let a = App { game: asteroids.game.Game.new(W, H, 3) }
     let w = opened(mut a)
-    click(mut w, mut a, "auto")
+    click(mut w, mut a, option("shooting", "a"))
     assert a.game.auto_fire && a.game.phase == .Title
-    click(mut w, mut a, "manual")
+    click(mut w, mut a, option("shooting", "b"))
     assert !a.game.auto_fire
-    click(mut w, mut a, "auto")
+    click(mut w, mut a, option("shooting", "a"))
     w.input_with(mut a, .Focus { id: ui.key("root") }, draw, on)
     w.input_with(mut a, .Key { key: .Enter }, draw, on)
     assert a.game.phase == .Playing && a.game.auto_fire
     provide { ui.WindowHost } { typed(mut w, mut a, 'f') }
     assert a.game.auto_fire
     a.game.toggle_pause()
-    click(mut w, mut a, "manual")
+    click(mut w, mut a, option("shooting", "b"))
     assert !a.game.auto_fire && a.game.phase == .Paused
 }
 

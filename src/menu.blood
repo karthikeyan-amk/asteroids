@@ -1,0 +1,225 @@
+/// The title, pause and game-over screens.
+namespace asteroids.menu
+
+/// What each control sends.
+pub struct Actions<Msg> { pub play: Msg, pub auto: Msg, pub manual: Msg, pub sound: Msg, pub silent: Msg }
+
+priv const TEAL: u32 = 0x7CF5E6
+priv const WHITE: u32 = 0xEAF0FF
+priv const GREY: u32 = 0x9AA8D4
+priv const NIGHT: u32 = 0x05060F
+
+/// The letters of the titles as lines on a grid 4 wide and 6 high: each group is x1 y1 x2 y2.
+priv fn glyph(ch: u8) -> str {
+    match ch {
+        'A' => "0602 0220 2042 4246 0444"
+        'B' => "0030 3041 4142 4233 3303 3344 4445 4536 3606 0600"
+        'D' => "0020 2042 4244 4426 2606 0600"
+        'E' => "4000 0006 0646 0333"
+        'G' => "4000 0006 0646 4643 4323"
+        'I' => "0040 2026 0646"
+        'M' => "0600 0022 2240 4046"
+        'N' => "0600 0046 4640"
+        'O' => "0040 4046 4606 0600"
+        'P' => "0600 0040 4043 4303"
+        'R' => "0600 0040 4043 4303 1346"
+        'S' => "4000 0003 0343 4346 4606"
+        'T' => "0040 2026"
+        'U' => "0006 0646 4640"
+        'V' => "0026 2640"
+        'W' => "0006 0624 2446 4640"
+        _ => ""
+    }
+}
+
+priv const UNIT: f32 = 10.5
+priv const PITCH: f32 = 5.7
+priv const EDGE: f32 = 12.0
+
+priv fn cell(digit: u8) -> f32 { (digit - 48).to_f32() * UNIT }
+
+/// A title in the same glowing lines as the ship and the rocks.
+priv fn neon<Msg>(mut v: ui.View<Msg>, title: str, rgb: u32) {
+    let letters = std.bytes.of_str(title)
+    let size = ui.Size { w: (letters.len().to_f32() * PITCH - PITCH + 4.0) * UNIT + EDGE * 2.0, h: 6.0 * UNIT + EDGE * 2.0 }
+    let ink = ui.Color.from_rgb(rgb, 1.0)
+    v.canvas("title", size) { mut c, _ =>
+        for i in 0..letters.len() {
+            let x = EDGE + i.to_f32() * PITCH * UNIT
+            let g = std.bytes.of_str(glyph(letters[i]))
+            for k in 0..(g.len() + 1) / 5 {
+                let a = ui.canvas.Pt.new(x + cell(g[k * 5]), EDGE + cell(g[k * 5 + 1]))
+                let b = ui.canvas.Pt.new(x + cell(g[k * 5 + 2]), EDGE + cell(g[k * 5 + 3]))
+                asteroids.draw.glow(mut c, a, b, ink, 1.0)
+            }
+        }
+    }
+}
+
+priv fn font(size: f32, face: u8, rgb: u32) -> ui.Style {
+    ui.Style { font: ui.Font.sized(size, face), color: .Some(ui.Color.from_rgb(rgb, 1.0)) }
+}
+
+priv const PANEL_W: f32 = 304.0
+priv const PANEL_H: f32 = 162.0
+priv const MARGIN: f32 = 24.0
+/// Room under the corner panels for the version line.
+priv const BOTTOM: f32 = 42.0
+
+/// The whole backdrop: a gradient that hides the game, and a frame for each corner panel.
+priv fn backdrop(mut c: ui.canvas.Ctx, g: asteroids.game.Game) {
+    let (w, h) = (g.w, g.h)
+    let tl = ui.canvas.Pt.new(0.0, 0.0)
+    let tr = ui.canvas.Pt.new(w, 0.0)
+    let bl = ui.canvas.Pt.new(0.0, h)
+    let br = ui.canvas.Pt.new(w, h)
+    let top = ui.Color.from_rgb(0x1A1446, 1.0)
+    let side = ui.Color.from_rgb(0x0B2A45, 1.0)
+    let deep = ui.Color.from_rgb(0x04050C, 1.0)
+    // Split both ways, so that no seam shows along a diagonal.
+    c.tri(tl, br, bl, top, deep, deep, 0)
+    c.tri(tl, tr, br, top, side, deep, 0)
+    c.tri(tl, tr, bl, top, side, deep, 0)
+    c.tri(tr, br, bl, side, deep, deep, 0)
+    // Faint scan lines, like an old monitor.
+    let scan = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.from_rgb(TEAL, 0.02) }
+    for i in 0..40u64 {
+        let y = h * (i.to_f32() + 0.5) / 40.0
+        c.line(ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(w, y), scan)
+    }
+    let y = h - BOTTOM - PANEL_H
+    if roomy(g) { frame(mut c, MARGIN, y) }
+    frame(mut c, w - MARGIN - PANEL_W, y)
+}
+
+/// Whether both corner panels fit beside each other.
+priv fn roomy(g: asteroids.game.Game) -> bool { g.w >= PANEL_W * 2.0 + MARGIN * 3.0 }
+
+/// An angular frame: two cut corners, with a bright bar beside its heading.
+priv fn frame(mut c: ui.canvas.Ctx, x: f32, y: f32) {
+    let (r, b, cut): (f32, f32, f32) = (x + PANEL_W, y + PANEL_H, 14.0)
+    let p: [ui.canvas.Pt; 6] = [
+        ui.canvas.Pt.new(x + cut, y), ui.canvas.Pt.new(r, y), ui.canvas.Pt.new(r, b - cut)
+        ui.canvas.Pt.new(r - cut, b), ui.canvas.Pt.new(x, b), ui.canvas.Pt.new(x, y + cut)
+    ]
+    let fill = ui.Color.from_rgb(NIGHT, 0.55)
+    for i in 1..5u64 { c.tri_solid(p[0], p[i], p[i + 1], fill, 0) }
+    let line = ui.canvas.StrokeStyle { width: 1.2, ink: ui.Color.from_rgb(TEAL, 0.4), caps: ui.CAP_ROUND }
+    for i in 0..6u64 { c.line(p[i], p[(i + 1) % 6], line) }
+    let bar = ui.canvas.StrokeStyle { width: 3.0, ink: ui.Color.from_rgb(TEAL, 1.0) }
+    c.line(ui.canvas.Pt.new(x + cut, y), ui.canvas.Pt.new(x + cut + 44.0, y), bar)
+    c.line(ui.canvas.Pt.new(r - cut - 24.0, b), ui.canvas.Pt.new(r - cut, b), bar)
+}
+
+/// The emblem: the ship inside a broken ring, with a rock on its orbit.
+priv fn emblem<Msg>(mut v: ui.View<Msg>, time: f32) {
+    v.canvas("emblem", ui.Size { w: 116.0, h: 116.0 }) { mut c, _ =>
+        let mid = ui.canvas.Pt.new(58.0, 58.0)
+        let blue = ui.Color.from_rgb(0x9FB4FF, 1.0)
+        for (width, alpha) in [(9.0f32, 0.1f32), (2.0, 0.9)] {
+            let st = ui.canvas.StrokeStyle { width, ink: blue.with_alpha(alpha), caps: ui.CAP_ROUND }
+            c.arc(mid, 46.0, time * 0.4, time * 0.4 + 2.3, st)
+            c.arc(mid, 46.0, time * 0.4 + 3.1, time * 0.4 + 5.4, st)
+        }
+        let rock = asteroids.game.V2.polar(time * 0.4 + 5.85, 46.0)
+        c.arc(ui.canvas.Pt.new(58.0 + rock.x, 58.0 + rock.y), 6.0, 0.0, asteroids.game.PI * 2.0, ui.canvas.StrokeStyle { width: 2.0, ink: blue })
+        asteroids.draw.hull(mut c, asteroids.game.V2 { x: 58.0, y: 62.0 }, asteroids.game.PI * -0.5, 1.7, 1.0)
+    }
+}
+
+priv fn centred(size: f32) -> ui.Font {
+    let f = ui.Font.sized(size, ui.FACE_MONO)
+    f.align = .Center
+    f
+}
+
+/// One half of a switch, filled in when it is the chosen one.
+priv fn half<Msg>(mut v: ui.View<Msg>, key: str, label: str, chosen: bool, move msg: Msg) {
+    let st = v.style(ui.Style {
+        font: centred(12.0), pad: ui.Insets.xy(4.0, 6.0)
+        color: .Some(ui.Color.from_rgb(if chosen { NIGHT } else { TEAL }, 1.0))
+        bg: .Some(ui.Color.from_rgb(TEAL, if chosen { 1.0 } else { 0.08 }))
+        hover_bg: .Some(ui.Color.from_rgb(TEAL, if chosen { 1.0 } else { 0.25 }))
+    })
+    v.button_box(key, label, .Fixed(84.0), .Fixed(28.0), st, move msg)
+}
+
+priv fn switch<Msg>(mut v: ui.View<Msg>, key: str, name: str, a: str, b: str, first: bool, move on_a: Msg, move on_b: Msg) {
+    let label = v.style(font(12.0, ui.FACE_MONO, GREY))
+    v.row(key, ui.Box { align: .Center, gap: 3.0 }) { mut v =>
+        v.text("name", name, label)
+        v.space()
+        half(mut v, "a", a, first, move on_a)
+        half(mut v, "b", b, !first, move on_b)
+    }
+}
+
+/// One line of the controls: the keys on the left, what they do on the right.
+priv fn hint<Msg>(mut v: ui.View<Msg>, keys: str, does: str) {
+    let ink = v.style(font(12.0, ui.FACE_MONO, WHITE))
+    let dim = v.style(font(12.0, ui.FACE_MONO, GREY))
+    v.row(does, ui.Box { align: .Center }) { mut v =>
+        v.text("does", does, dim)
+        v.space()
+        v.text("keys", keys, ink)
+    }
+}
+
+priv fn heading<Msg>(mut v: ui.View<Msg>, text: str) {
+    let st = v.style(font(12.0, ui.FACE_MONO, TEAL))
+    v.text("heading", text, st)
+}
+
+pub fn show<Msg>(g: asteroids.game.Game, muted: bool, mut v: ui.View<Msg>, move act: Actions<Msg>) {
+    let (title, rgb, line, go): (str, u32, str, str) = match g.phase {
+        .Paused => ("PAUSED", 0x9FB4FF, "SCORE ${g.score}", "RESUME")
+        .Over => if g.record {
+            ("NEW BEST", 0xFFF3A3, "SCORE ${g.score}", "PLAY AGAIN")
+        } else {
+            ("GAME OVER", 0xFF7AA8, "SCORE ${g.score}  /  BEST ${g.best}", "PLAY AGAIN")
+        }
+        _ => ("ASTEROIDS", TEAL, if g.best > 0 { "BEST ${g.best}" } else { "BREAK THE ROCKS. DODGE THE SAUCERS." }, "PLAY")
+    }
+    let Actions { play, auto, manual, sound, silent } = move act
+    v.canvas("backdrop", ui.Size { w: g.w, h: g.h }) { mut c, _ => backdrop(mut c, g) }
+    let score = v.style(font(15.0, ui.FACE_MONO, WHITE))
+    let dim = v.style(font(11.0, ui.FACE_MONO, GREY))
+    let button = v.style(ui.Style {
+        font: centred(17.0), pad: ui.Insets.xy(4.0, 12.0), color: .Some(ui.Color.from_rgb(NIGHT, 1.0))
+        bg: .Some(ui.Color.from_rgb(TEAL, 1.0)), hover_bg: .Some(ui.Color.from_rgb(0xC8FFF8, 1.0))
+    })
+    let inside = ui.Insets.xy(18.0, 16.0)
+    let y = g.h - BOTTOM - PANEL_H
+    // The middle: emblem, name, score and the one big button, in the space above the panels.
+    v.col("panel", ui.Box { h: .Fixed(y), align: .Center, justify: .Center }) { mut v =>
+        if g.h >= 600.0 { emblem(mut v, g.time) }
+        neon(mut v, title, rgb)
+        v.spacer("s1", .Fixed(1.0), .Fixed(4.0))
+        v.text("line", line, score)
+        v.spacer("s2", .Fixed(1.0), .Fixed(22.0))
+        v.button_box("play", go, .Fixed(240.0), .Fixed(46.0), button, move play)
+        v.spacer("s3", .Fixed(1.0), .Fixed(8.0))
+        v.text("enter", "OR PRESS ENTER", dim)
+    }
+    v.col("corners", ui.Box { h: .Fixed(g.h), justify: .End, pad: ui.Insets { left: MARGIN, top: 0.0, right: MARGIN, bottom: BOTTOM, specified: true } }) { mut v =>
+        v.row("row", ui.Box { align: .End }) { mut v =>
+            if roomy(g) {
+                v.col("controls", ui.Box { w: .Fixed(PANEL_W), h: .Fixed(PANEL_H), pad: inside, gap: 6.0 }) { mut v =>
+                    heading(mut v, "CONTROLS")
+                    hint(mut v, "← →  or  A D", "TURN")
+                    hint(mut v, "↑  or  W", "THRUST")
+                    hint(mut v, "↓  or  S", "HYPERSPACE")
+                    hint(mut v, "P", "PAUSE")
+                    hint(mut v, "ESC", "QUIT")
+                }
+            }
+            v.space()
+            v.col("options", ui.Box { w: .Fixed(PANEL_W), h: .Fixed(PANEL_H), pad: inside, gap: 12.0 }) { mut v =>
+                heading(mut v, "OPTIONS")
+                switch(mut v, "shooting", "SHOOTING", "AUTO", "SPACE", g.auto_fire, move auto, move manual)
+                switch(mut v, "sound", "SOUND  M", "ON", "OFF", !muted, move sound, move silent)
+                v.text("tip", if g.auto_fire { "THE SHIP SHOOTS BY ITSELF" } else { "HOLD SPACE TO SHOOT" }, dim)
+            }
+        }
+    }
+}
