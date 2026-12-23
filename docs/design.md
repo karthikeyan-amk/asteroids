@@ -20,15 +20,15 @@
 - Terminal: blocky. Browser: needs extra WebAssembly setup.
 
 ## Parts
-- `game.blood`: all rules. No window, clock or drawing, so tests can run it.
-- `draw.blood`: turns a `Game` into canvases and text. One canvas holds 256 strokes, so rocks
+- `src/game.blood`: all rules. No window, clock or drawing, so tests can run it.
+- `src/draw.blood`: turns a `Game` into canvases and text. One canvas holds 256 strokes, so rocks
   are drawn 8 to a canvas and particles are capped.
-- `sound.blood`: makes every effect in code. The game only announces events (`Cue`), so its rules stay testable.
-- `sound.c`: Blood has no audio output, so this mixes and plays the effects through macOS. It takes no locks.
-- `save.blood`: the best score, in `~/Library/Application Support/Asteroids/best.txt`. Self-play never saves.
+- `src/sound.blood`: makes every effect in code. The game only announces events (`Cue`), so its rules stay testable.
+- `src/sound.c`: Blood has no audio output, so this mixes and plays the effects through macOS. It takes no locks.
+- `src/save.blood`: the best score, in `~/Library/Application Support/Asteroids/best.txt`. Self-play never saves.
 - `tools/`: draws the icon, and builds the app and its zip.
-- `main.blood`: the window, the loop and the keys.
-- `game_tests.blood`, `main_tests.blood`, `sound_tests.blood`: tests for the rules, keys and sound.
+- `src/main.blood`: the window, the loop and the keys.
+- `tests/`: tests for the rules, keys and sound.
 
 `./asteroids --demo` plays by itself. `--bench` does so for 10 seconds and prints frame timing.
 

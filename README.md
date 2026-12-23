@@ -72,15 +72,15 @@ To watch the game play itself, run `./asteroids --demo`. To make the app and its
 
 | File | Contents |
 |---|---|
-| [`game.blood`](game.blood) | The rules: movement, collisions, scoring and waves |
-| [`draw.blood`](draw.blood) | The drawing |
-| [`sound.blood`](sound.blood) | The sound effects, all generated in code |
-| [`sound.c`](sound.c) | A small mixer that plays them through macOS |
-| [`save.blood`](save.blood) | The saved best score |
-| [`main.blood`](main.blood) | The window, the game loop and the keys |
+| [`src/game.blood`](src/game.blood) | The rules: movement, collisions, scoring and waves |
+| [`src/draw.blood`](src/draw.blood) | The drawing |
+| [`src/sound.blood`](src/sound.blood) | The sound effects, all generated in code |
+| [`src/sound.c`](src/sound.c) | A small mixer that plays them through macOS |
+| [`src/save.blood`](src/save.blood) | The saved best score |
+| [`src/main.blood`](src/main.blood) | The window, the game loop and the keys |
 | [`docs/design.md`](docs/design.md) | The design note |
 
-Speeds and the fire rate are at the top of `game.blood`. Run the tests with `blood test`.
+Speeds and the fire rate are at the top of `src/game.blood`. Run the tests with `blood test`.
 
 ## License
 

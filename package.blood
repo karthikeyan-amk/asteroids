@@ -5,7 +5,7 @@ Package {
     // The sound mixer is a small C file, because Blood has no audio output of its own.
     ffi: Ffi {
         symbols: ["ast_sound_*"]
-        macos: Link { c_sources: ["sound.c"], c_flags: ["-std=c17", "-Wall", "-Wextra"], frameworks: ["AudioToolbox", "CoreAudio"] }
+        macos: Link { c_sources: ["src/sound.c"], c_flags: ["-std=c17", "-Wall", "-Wextra"], frameworks: ["AudioToolbox", "CoreAudio"] }
     }
     deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }]
 }
