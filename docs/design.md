@@ -6,7 +6,7 @@
 - Left/Right or A/D turn, Up or W thrusts, Down or S jumps through hyperspace, Space fires, P pauses, M mutes, Enter starts or restarts, Esc quits.
 - The ship drifts. Everything wraps round the window edges.
 - Large rocks split into two medium, medium into two small. Scores: 20, 50, 100.
-- Three lives. After a crash the ship returns in the centre with 3 s of protection. A hit needs the ship to be inside the rock's drawn outline.
+- Three lives. After a crash the ship returns in the centre with 3 s of protection. A hit needs the ship to be inside the rock's drawn outline, and holds the picture for 0.16 s so the player sees it.
 - Wave n starts with 2 + n rocks, at most 10. Rocks never appear on top of the ship.
 - Look: glowing outlines on near-black, engine flame, particles, screen shake, twinkling stars.
 - Sound: shots, breaking rocks, crashes, the engine, and short tunes for a new wave, a new ship and game over.

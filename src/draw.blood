@@ -153,6 +153,10 @@ priv fn action(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game
         let ring = ui.canvas.StrokeStyle { width: 1.2, ink: ship_ink().with_alpha(0.35) }
         c.arc(pt(s.pos, off), 25.0, 0.0, asteroids.game.PI * 2.0, ring)
     }
+    if g.freeze > 0.0 {
+        let k = 1.0 - g.freeze / asteroids.game.HIT_S
+        c.arc(pt(s.pos, off), 12.0 + 16.0 * k, 0.0, asteroids.game.PI * 2.0, ui.canvas.StrokeStyle { width: 3.0, ink: ui.Color.from_rgb(0xFF5C5C, 1.0 - 0.5 * k) })
+    }
     if g.shield {
         let turn = asteroids.game.PI * 2.0
         c.arc(pt(s.pos, off), 21.0, 0.0, turn, ui.canvas.StrokeStyle { width: 8.0, ink: ship_ink().with_alpha(0.12) })

@@ -32,6 +32,8 @@ pub const NOVA_R: f32 = 260.0
 pub const NOVA_S: f32 = 0.45
 priv const PICKUP_LIFE: f32 = 10.0
 priv const DROP_CHANCE: f32 = 0.14
+/// How long the game holds still on a hit, so the player sees what touched the ship.
+pub const HIT_S: f32 = 0.16
 /// Hits closer together than this keep a combo going.
 pub const COMBO_S: f32 = 2.0
 pub const MAX_COMBO: u64 = 5
@@ -159,6 +161,8 @@ pub struct Game {
     pub shake: f32 = 0.0
     pub time: f32 = 0.0
     pub rng: Rng = Rng {}
+    pub freeze: f32 = 0.0
+    priv struck: bool = false
     priv tapped: bool = false
     priv cooldown: f32 = 0.0
     priv wave_wait: f32 = 0.0
@@ -200,6 +204,8 @@ pub fn Game.start(mut g: Game) {
     g.combo_left = 0.0
     g.jump_wait = 0.0
     g.nova = 0.0
+    g.freeze = 0.0
+    g.struck = false
     g.record = false
     drop_powers(mut g)
     g.saucer = Saucer {}
@@ -267,6 +273,7 @@ pub fn Game.advance(mut g: Game, dt: f32) {
 
 pub fn Game.step(mut g: Game) {
     g.time += STEP
+    if g.freeze > 0.0 && g.phase is .Playing { g.freeze -= STEP; return }
     g.shake = std.num.max(0.0, g.shake - STEP * 26.0)
     move_rocks(mut g)
     move_particles(mut g)
@@ -648,22 +655,47 @@ priv fn touches(s: Ship, r: Rock) -> bool {
     let far = r.size.radius() * 1.12 + 16.0
     if s.pos.dist2(r.pos) > far * far { return false }
     if r.holds(s.pos) { return true }
-    // A little inside the drawn corners, so a near miss is a miss.
-    for h in HULL { if r.holds(s.pos.plus(V2.polar(s.angle + h.0, h.1 * 0.9))) { return true } }
+    // Well inside the drawn corners, so the overlap shows and a near miss is a miss.
+    for h in HULL { if r.holds(s.pos.plus(V2.polar(s.angle + h.0, h.1 * 0.6))) { return true } }
     false
 }
 
+/// The saucer is much wider than it is tall, and so is its hit area.
+priv fn rams(g: Game) -> bool {
+    if !g.saucer.alive { return false }
+    let r = g.saucer.radius()
+    let x = (g.ship.pos.x - g.saucer.pos.x) / (r * 0.95 + 6.0)
+    let y = (g.ship.pos.y - g.saucer.pos.y) / (r * 0.5 + 6.0)
+    x * x + y * y < 1.0
+}
+
+priv fn pierces(s: Ship, b: Shot) -> bool { s.pos.dist2(b.pos) < 64.0 }
+
+priv fn touched(g: Game) -> bool {
+    if rams(g) { return true }
+    for b in g.bolts { if pierces(g.ship, b) { return true } }
+    for r in g.rocks { if touches(g.ship, r) { return true } }
+    false
+}
+
+/// The first touch holds the picture still. If the ship is still touching after that, it is hit.
 priv fn crash(mut g: Game) {
     let s = g.ship
     if !s.alive || s.protected > 0.0 { return }
-    let rammed = g.saucer.radius() * 0.9 + SHIP_R * 0.7
-    if g.saucer.alive && s.pos.dist2(g.saucer.pos) < rammed * rammed {
+    if !touched(g) { g.struck = false; return }
+    if !g.struck {
+        g.struck = true
+        g.freeze = HIT_S
+        return
+    }
+    g.struck = false
+    if rams(g) {
         break_saucer(mut g)
         lose_ship(mut g)
         return
     }
     for i in 0..g.bolts.len() {
-        if s.pos.dist2(g.bolts[i].pos) > SHIP_R * SHIP_R { continue }
+        if !pierces(s, g.bolts[i]) { continue }
         g.bolts[i].life = 0.0
         lose_ship(mut g)
         return
