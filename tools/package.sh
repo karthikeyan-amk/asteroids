@@ -4,6 +4,9 @@
 set -eu
 version=${1:?usage: tools/package.sh VERSION}
 cd "$(dirname "$0")/.."
+for f in package.blood src/draw.blood; do
+    grep -q "\"$version\"" "$f" || { echo "$f does not say version $version" >&2; exit 1; }
+done
 app=dist/Asteroids.app
 rm -rf "$app" dist/icon.iconset
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist/icon.iconset

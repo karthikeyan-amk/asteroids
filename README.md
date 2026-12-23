@@ -68,7 +68,7 @@ blood build asteroids.main -o ./asteroids
 ./asteroids
 ```
 
-To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.2`.
+To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.3`.
 
 ## Code
 

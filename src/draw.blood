@@ -1,6 +1,9 @@
 /// Turns a `Game` into canvases and text.
 namespace asteroids.draw
 
+/// Shown at the bottom of the window. `tools/package.sh` checks that it matches the release.
+pub const VERSION: str = "1.0.3"
+
 /// A canvas holds 256 strokes and a rock takes 30 (ten edges, three strokes each).
 priv const ROCKS_PER_CANVAS: u64 = 8
 priv const STARS: u64 = 90
@@ -198,6 +201,10 @@ pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
     v.canvas("enemies", size) { mut c, _ => enemies(mut c, g, off) }
     v.canvas("action", size) { mut c, _ => action(mut c, g, off) }
     if !(g.phase is .Title) { hud(g, mut v) }
+    let small = v.style(text_style(12.0, ui.FACE_REGULAR, 0x8C9AC8, 0.8))
+    v.col("version_line", ui.Box { h: .Fixed(g.h), pad: ui.Insets.xy(24.0, 14.0), align: .Center, justify: .End }) { mut v =>
+        v.text("version", "Version $VERSION", small)
+    }
     match g.phase {
         .Title => panel(g, mut v, "ASTEROIDS", if g.best > 0 { "Press Enter to start   ·   Best ${g.best}" } else { "Press Enter to start" })
         .Paused => panel(g, mut v, "PAUSED", "Press P or Enter to resume")
