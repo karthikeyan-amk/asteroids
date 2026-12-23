@@ -19,11 +19,19 @@ priv const COOLDOWN: f32 = 0.17
 priv const RESPAWN_S: f32 = 1.4
 priv const WAVE_GAP_S: f32 = 1.6
 priv const SAFE_DIST: f32 = 190.0
+pub const MAX_LIVES: u64 = 5
+/// Every this many points earns a ship.
+pub const EXTRA_LIFE: u64 = 5000
+priv const SAUCER_GAP_S: f32 = 15.0
+priv const BOLT_SPEED: f32 = 290.0
+priv const BOLT_LIFE: f32 = 2.0
+/// From this score on, saucers are small and aim at the ship.
+priv const HUNTER_SCORE: u64 = 4000
 
 @derive(Copy, Eq, Show) pub enum Phase { Title, Playing, Paused, Over }
 @derive(Copy, Eq, Show) pub enum Size { Large, Medium, Small }
 /// Something the player should hear. The game only announces it; `sound.blood` plays it.
-@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over }
+@derive(Copy, Eq, Show) pub enum Cue { Shot, Break(Size), Crash, Return, Wave, Over, Saucer, SaucerDown, Bolt, ExtraLife }
 @derive(Copy, Eq, Show) pub enum Control { Left, Right, Thrust, Fire }
 
 /// A small xorshift generator, so a seed always replays the same game.
@@ -76,7 +84,19 @@ pub fn V2.dist2(a: V2, b: V2) -> f32 {
 
 @derive(Copy) pub struct Shot { pub pos: V2, pub vel: V2, pub life: f32 }
 
-/// `hue` picks the colour: 0 rock, 1 flame, 2 ship.
+/// An enemy that crosses the window and shoots. A hunter is small and aims.
+@derive(Copy) pub struct Saucer {
+    pub alive: bool = false
+    pub hunter: bool = false
+    pub pos: V2 = V2 {}
+    pub vel: V2 = V2 {}
+    pub reload: f32 = 0.0
+}
+
+pub fn Saucer.radius(s: Saucer) -> f32 { if s.hunter { 13.0 } else { 22.0 } }
+pub fn Saucer.points(s: Saucer) -> u64 { if s.hunter { 1000 } else { 200 } }
+
+/// `hue` picks the colour: 0 rock, 1 flame, 2 ship, 3 saucer.
 @derive(Copy) pub struct Particle { pub pos: V2, pub vel: V2, pub life: f32, pub full: f32, pub hue: u8 }
 
 @derive(Copy) pub struct Keys {
@@ -98,6 +118,8 @@ pub struct Game {
     pub rocks: Vec<Rock> = []
     pub shots: Vec<Shot> = []
     pub particles: Vec<Particle> = []
+    pub saucer: Saucer = Saucer {}
+    pub bolts: Vec<Shot> = []
     pub keys: Keys = Keys {}
     pub cues: Vec<Cue> = []
     pub shake: f32 = 0.0
@@ -107,6 +129,7 @@ pub struct Game {
     priv cooldown: f32 = 0.0
     priv wave_wait: f32 = 0.0
     priv debt: f32 = 0.0
+    priv saucer_wait: f32 = SAUCER_GAP_S
 }
 
 pub fn Size.radius(s: Size) -> f32 {
@@ -137,6 +160,9 @@ pub fn Game.start(mut g: Game) {
     g.rocks.clear()
     g.shots.clear()
     g.particles.clear()
+    g.bolts.clear()
+    g.saucer = Saucer {}
+    g.saucer_wait = SAUCER_GAP_S
     g.cues.clear()
     g.keys = Keys {}
     g.tapped = false
@@ -207,6 +233,8 @@ pub fn Game.step(mut g: Game) {
     steer(mut g)
     fire(mut g)
     move_shots(mut g)
+    fly_saucer(mut g)
+    hit_saucer(mut g)
     hit_rocks(mut g)
     crash(mut g)
     if g.rocks.is_empty() {
@@ -296,6 +324,82 @@ priv fn move_shots(mut g: Game) {
         s.life -= STEP
     }
     g.shots.retain { s => s.life > 0.0 }
+    for b in mut g.bolts {
+        b.pos = b.pos.plus(b.vel.times(STEP))
+        b.life -= STEP
+    }
+    g.bolts.retain { b => b.life > 0.0 }
+}
+
+priv fn send_saucer(mut g: Game) {
+    let hunter = g.score >= HUNTER_SCORE
+    let speed: f32 = if hunter { 150.0 } else { 105.0 }
+    let from_left = g.rng.unit() < 0.5
+    let s = Saucer { alive: true, hunter, reload: 1.0 }
+    s.pos = V2 { x: if from_left { 0.0 - s.radius() } else { g.w + s.radius() }, y: g.rng.span(g.h * 0.15, g.h * 0.85) }
+    s.vel = V2 { x: if from_left { speed } else { 0.0 - speed }, y: 0.0 }
+    g.saucer = s
+    g.cues.push(.Saucer)
+}
+
+priv fn fly_saucer(mut g: Game) {
+    if !g.saucer.alive {
+        g.saucer_wait -= STEP
+        if g.saucer_wait <= 0.0 { send_saucer(mut g) }
+        return
+    }
+    let s = g.saucer
+    let r = s.radius()
+    s.pos = s.pos.plus(s.vel.times(STEP))
+    s.pos.y = wrap(s.pos.y, g.h, r)
+    // About every second and a half it changes its climb.
+    if g.rng.unit() < STEP / 1.5 { s.vel.y = g.rng.span(-85.0, 85.0) }
+    if s.pos.x < 0.0 - r || s.pos.x > g.w + r {
+        g.saucer = Saucer {}
+        g.saucer_wait = SAUCER_GAP_S
+        return
+    }
+    s.reload -= STEP
+    if s.reload <= 0.0 && g.ship.alive {
+        s.reload = if s.hunter { 1.0 } else { 1.4 }
+        let to = g.ship.pos.plus(s.pos.times(-1.0))
+        let aim = if s.hunter { std.f32.atan2(to.y, to.x) + g.rng.span(-0.16, 0.16) } else { g.rng.span(0.0, PI * 2.0) }
+        g.bolts.push(Shot { pos: s.pos.plus(V2.polar(aim, r)), vel: V2.polar(aim, BOLT_SPEED), life: BOLT_LIFE })
+        g.cues.push(.Bolt)
+    }
+    g.saucer = s
+}
+
+priv fn hit_saucer(mut g: Game) {
+    if !g.saucer.alive { return }
+    let r = g.saucer.radius() + 3.0
+    for i in 0..g.shots.len() {
+        if g.shots[i].pos.dist2(g.saucer.pos) > r * r { continue }
+        g.shots[i].life = 0.0
+        break_saucer(mut g)
+        break
+    }
+    g.shots.retain { s => s.life > 0.0 }
+}
+
+priv fn break_saucer(mut g: Game) {
+    let s = g.saucer
+    g.saucer = Saucer {}
+    g.saucer_wait = SAUCER_GAP_S
+    award(mut g, s.points())
+    g.shake = std.num.max(g.shake, 9.0)
+    g.cues.push(.SaucerDown)
+    burst(mut g, s.pos, 40, 240.0, 1.0, 3)
+}
+
+priv fn award(mut g: Game, points: u64) {
+    let earned = (g.score + points) / EXTRA_LIFE > g.score / EXTRA_LIFE
+    g.score += points
+    if g.score > g.best { g.best = g.score }
+    if earned && g.lives < MAX_LIVES {
+        g.lives += 1
+        g.cues.push(.ExtraLife)
+    }
 }
 
 priv fn steer(mut g: Game) {
@@ -365,8 +469,7 @@ priv fn hit_rocks(mut g: Game) {
 priv fn break_rock(mut g: Game, j: u64) {
     g.rocks[j].dead = true
     let r = g.rocks[j]
-    g.score += r.size.points()
-    if g.score > g.best { g.best = g.score }
+    award(mut g, r.size.points())
     let (n, kick): (u64, f32) = match r.size {
         .Large => (26, 7.0)
         .Medium => (16, 4.0)
@@ -384,22 +487,38 @@ priv fn break_rock(mut g: Game, j: u64) {
 priv fn crash(mut g: Game) {
     let s = g.ship
     if !s.alive || s.protected > 0.0 { return }
+    let rammed = g.saucer.radius() * 0.9 + SHIP_R * 0.7
+    if g.saucer.alive && s.pos.dist2(g.saucer.pos) < rammed * rammed {
+        break_saucer(mut g)
+        lose_ship(mut g)
+        return
+    }
+    for i in 0..g.bolts.len() {
+        if s.pos.dist2(g.bolts[i].pos) > SHIP_R * SHIP_R { continue }
+        g.bolts[i].life = 0.0
+        lose_ship(mut g)
+        return
+    }
     for j in 0..g.rocks.len() {
         let reach = g.rocks[j].size.radius() * 0.9 + SHIP_R * 0.7
         if s.pos.dist2(g.rocks[j].pos) > reach * reach { continue }
-        g.ship.alive = false
-        g.ship.thrusting = false
-        g.ship.wait = RESPAWN_S
-        g.shake = 14.0
-        g.cues.push(.Crash)
-        burst(mut g, s.pos, 60, 280.0, 1.3, 2)
         break_rock(mut g, j)
         g.rocks.retain { r => !r.dead }
-        g.lives -= 1
-        if g.lives == 0 {
-            g.phase = .Over
-            g.cues.push(.Over)
-        }
+        lose_ship(mut g)
         return
+    }
+}
+
+priv fn lose_ship(mut g: Game) {
+    g.ship.alive = false
+    g.ship.thrusting = false
+    g.ship.wait = RESPAWN_S
+    g.shake = 14.0
+    g.cues.push(.Crash)
+    burst(mut g, g.ship.pos, 60, 280.0, 1.3, 2)
+    g.lives -= 1
+    if g.lives == 0 {
+        g.phase = .Over
+        g.cues.push(.Over)
     }
 }

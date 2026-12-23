@@ -15,6 +15,12 @@ fn control_for(key: ui.KeyIn) -> Option<asteroids.game.Control> {
         .Right => .Some(.Right)
         .Up => .Some(.Thrust)
         .Space => .Some(.Fire)
+        .Char { ch } => match ch {
+            'a' | 'A' => .Some(.Left)
+            'd' | 'D' => .Some(.Right)
+            'w' | 'W' => .Some(.Thrust)
+            _ => .None
+        }
         _ => .None
     }
 }

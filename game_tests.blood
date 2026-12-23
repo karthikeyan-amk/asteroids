@@ -5,6 +5,7 @@ priv fn playing() -> Game {
     g.start()
     g.rocks.clear()
     g.wave_wait = 1000.0
+    g.saucer_wait = 1000.0
     g.ship.protected = 0.0
     g
 }
@@ -181,4 +182,50 @@ test "the title screen is silent" {
     let g = Game.new(960.0, 640.0, 7)
     run(mut g, 600)
     assert g.cues.is_empty()
+}
+
+priv fn hunted() -> Game {
+    let g = playing()
+    g.saucer = Saucer { alive: true, hunter: true, pos: V2 { x: 200.0, y: 320.0 }, vel: V2 {}, reload: 0.0 }
+    g
+}
+
+test "a saucer arrives, crosses the window and leaves" {
+    let g = playing()
+    g.ship.protected = 10000.0
+    g.saucer_wait = 0.0
+    run(mut g, 60)
+    assert g.saucer.alive && !g.saucer.hunter
+    run(mut g, 1500)
+    assert !g.saucer.alive
+}
+
+test "a hunter's bolt reaches a ship that sits still" {
+    let g = hunted()
+    let lives = g.lives
+    for _ in 0..2400u64 {
+        g.step()
+        if g.lives < lives { break }
+    }
+    assert g.lives == lives - 1 && !g.ship.alive
+}
+
+test "shooting a saucer scores and removes only it" {
+    let g = hunted()
+    g.rocks.push(rock_at(700.0, 100.0, .Large))
+    g.shots.push(Shot { pos: g.saucer.pos, vel: V2 {}, life: 1.0 })
+    g.step()
+    assert !g.saucer.alive && g.score == 1000 && g.rocks.len() == 1 && g.shots.is_empty()
+}
+
+test "passing 5000 points earns one ship, up to the limit" {
+    let g = playing()
+    g.score = EXTRA_LIFE - 100
+    award(mut g, 100)
+    assert g.lives == 4 && g.cues.contains(.ExtraLife)
+    award(mut g, 100)
+    assert g.lives == 4
+    g.lives = MAX_LIVES
+    award(mut g, EXTRA_LIFE)
+    assert g.lives == MAX_LIVES
 }

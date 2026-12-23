@@ -11,6 +11,8 @@ priv fn ship_ink() -> ui.Color { ui.Color.from_rgb(0x7CF5E6, 1.0) }
 priv fn flame_ink() -> ui.Color { ui.Color.from_rgb(0xFFA94D, 1.0) }
 priv fn shot_ink() -> ui.Color { ui.Color.from_rgb(0xFFF3A3, 1.0) }
 
+priv fn saucer_ink() -> ui.Color { ui.Color.from_rgb(0xFF7AA8, 1.0) }
+
 priv fn pt(p: asteroids.game.V2, off: asteroids.game.V2) -> ui.canvas.Pt {
     ui.canvas.Pt.new(p.x + off.x, p.y + off.y)
 }
@@ -62,12 +64,34 @@ priv fn hull(mut c: ui.canvas.Ctx, at: asteroids.game.V2, angle: f32, k: f32, al
 /// At most `MAX_PARTICLES` (220) strokes.
 priv fn sparks(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game.V2) {
     for p in g.particles {
-        let ink = match p.hue { 1 => flame_ink(), 2 => ship_ink(), _ => rock_ink() }
+        let ink = match p.hue { 1 => flame_ink(), 2 => ship_ink(), 3 => saucer_ink(), _ => rock_ink() }
         let tail = p.pos.plus(p.vel.times(-0.03))
         c.line(pt(tail, off), pt(p.pos, off), ui.canvas.StrokeStyle {
             width: 2.0, ink: ink.with_alpha(ui.clamp01(p.life / p.full)), caps: ui.CAP_ROUND
         })
     }
+}
+
+/// The saucer's outline, as fractions of its radius: a dome over a flat hull.
+priv const SAUCER: [(f32, f32); 8] = [
+    (-1.0, 0.1), (-0.45, -0.25), (-0.25, -0.65), (0.25, -0.65), (0.45, -0.25), (1.0, 0.1), (0.45, 0.45), (-0.45, 0.45),
+]
+
+/// The saucer and its bolts.
+priv fn enemies(mut c: ui.canvas.Ctx, g: asteroids.game.Game, off: asteroids.game.V2) {
+    for b in g.bolts {
+        let tail = b.pos.plus(b.vel.times(-0.03))
+        glow(mut c, pt(tail, off), pt(b.pos, off), saucer_ink(), 1.0)
+    }
+    if !g.saucer.alive { return }
+    let r = g.saucer.radius()
+    let at = pt(g.saucer.pos, off)
+    for i in 0..8u64 {
+        let p = SAUCER[i]
+        let q = SAUCER[(i + 1) % 8]
+        glow(mut c, ui.canvas.Pt.new(at.x + p.0 * r, at.y + p.1 * r), ui.canvas.Pt.new(at.x + q.0 * r, at.y + q.1 * r), saucer_ink(), 0.95)
+    }
+    glow(mut c, ui.canvas.Pt.new(at.x - r, at.y + 0.1 * r), ui.canvas.Pt.new(at.x + r, at.y + 0.1 * r), saucer_ink(), 0.7)
 }
 
 /// The ship, its engine flame and its shots.
@@ -117,6 +141,7 @@ pub fn frame<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
         }
     }
     v.canvas("sparks", size) { mut c, _ => sparks(mut c, g, off) }
+    v.canvas("enemies", size) { mut c, _ => enemies(mut c, g, off) }
     v.canvas("action", size) { mut c, _ => action(mut c, g, off) }
     if !(g.phase is .Title) { hud(g, mut v) }
     match g.phase {
@@ -139,9 +164,9 @@ priv fn hud<Msg>(g: asteroids.game.Game, mut v: ui.View<Msg>) {
         v.space()
         v.text("wave", "Wave ${g.wave}", dim)
         v.space()
-        v.canvas("lives", ui.Size { w: 78.0, h: 28.0 }) { mut c, _ =>
-            for i in 0..std.num.min(g.lives, 3) {
-                let at = asteroids.game.V2 { x: 64.0 - 25.0 * i.to_f32(), y: 15.0 }
+        v.canvas("lives", ui.Size { w: 128.0, h: 28.0 }) { mut c, _ =>
+            for i in 0..std.num.min(g.lives, asteroids.game.MAX_LIVES) {
+                let at = asteroids.game.V2 { x: 114.0 - 25.0 * i.to_f32(), y: 15.0 }
                 hull(mut c, at, asteroids.game.PI * -0.5, 0.62, 0.9)
             }
         }
