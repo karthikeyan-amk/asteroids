@@ -2,7 +2,9 @@
 
 A 3D space game for the browser. Fly from star to star, break asteroids for the fuel inside them, and see how far you get. The map never ends.
 
-![The view from the cockpit: a star ahead, asteroids, two fuel crystals, and a dashboard with a radar](docs/cockpit.jpg)
+[![Flying from the cockpit and from behind the ship, breaking asteroids on the way to a star](docs/gameplay.gif)](docs/gameplay.mp4)
+
+**[Watch the gameplay video](docs/gameplay.mp4)** (29 seconds, with sound)
 
 ## Play
 
@@ -26,6 +28,8 @@ Choose one of the two or three stars you can reach, and fly there. When you arri
 - **Saucers:** they shoot back, from the second star on.
 
 Large rocks take three hits and split into two medium ones. Medium rocks take two hits and split into two small ones. Hits close together build a combo, up to ×5.
+
+![The view from the cockpit: a star behind a cluster of asteroids, holograms of the ship and the star, and a dashboard with a radar](docs/cockpit.jpg)
 
 ## Controls
 
