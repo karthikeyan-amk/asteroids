@@ -1,6 +1,10 @@
 /** How far to tilt for full speed, in radians: sideways, and up or down. */
 const SIDE = 0.4
-const LIFT = 0.32
+const LIFT = 0.4
+/** After a flight starts, the player gets the phone comfortable for this long before it steers. */
+const GRIP_S = 1.8
+/** Later, a new way of holding it becomes straight ahead over about this long. */
+const SETTLE_S = 5
 const RAD = Math.PI / 180
 
 interface Lean { side: number; lift: number }
@@ -14,36 +18,54 @@ export function lean(beta: number, gamma: number, angle: number): Lean {
   return { side: Math.asin(Math.max(-1, Math.min(1, right))), lift: Math.atan2(-up, -z) }
 }
 
+/** The short way round from one angle to another. */
+const turn = (n: number) => Math.atan2(Math.sin(n), Math.cos(n))
 const clamp = (n: number) => Math.max(-0.92, Math.min(0.92, n))
 
-/** Steering by tilting the phone. However it is held when a flight starts counts as straight ahead. */
+/** Steering by tilting the phone. However the player holds it is straight ahead, lying low or upright. */
 export class Tilt {
   private rest: Lean | null = null
   private now: Lean | null = null
   private angle = 0
-  private age = Infinity
+  private grip = GRIP_S
 
-  /** Whether the phone is telling how it is held. Many tablets and all computers never do. */
-  get works() { return this.age < 1 }
+  /** Whether the phone has told how it is held. Computers never do. A phone held still says nothing new, and that is fine. */
+  get works() { return this.now !== null }
 
   read(beta: number, gamma: number, angle: number) {
     // Turning the picture round changes what straight ahead means.
     if (angle !== this.angle) this.rest = null
     this.angle = angle
     this.now = lean(beta, gamma, angle)
-    this.rest ??= this.now
-    this.age = 0
+    this.rest ??= { ...this.now }
   }
 
-  level() { this.rest = this.now }
+  /** Learns afresh how the player holds the phone. */
+  level() {
+    this.rest = this.now && { ...this.now }
+    this.grip = GRIP_S
+  }
 
   /** Glides `pointer`, which runs from -1 to 1 across the window, to where the phone leans. */
   steer(pointer: { x: number; y: number }, dt: number) {
-    this.age += dt
-    if (!this.now || !this.rest || !this.works) return
-    const turn = (n: number) => Math.atan2(Math.sin(n), Math.cos(n))
+    if (!this.now || !this.rest) return
+    const { rest, now } = this
     const k = 1 - Math.exp(-9 * dt)
-    pointer.x += (clamp(turn(this.now.side - this.rest.side) / SIDE) - pointer.x) * k
-    pointer.y += (clamp(turn(this.now.lift - this.rest.lift) / LIFT) - pointer.y) * k
+    const lift = turn(now.lift - rest.lift)
+    if (this.grip > 0) {
+      this.grip -= dt
+      const learn = 1 - Math.exp(-6 * dt)
+      rest.side += turn(now.side - rest.side) * learn
+      rest.lift += lift * learn
+      // Until then the ship flies straight on.
+      pointer.x -= pointer.x * k
+      pointer.y -= pointer.y * k
+      return
+    }
+    // Tilting past the top or bottom takes the middle along, so tilting back answers at once.
+    const past = lift - Math.max(-LIFT, Math.min(LIFT, lift))
+    rest.lift += past + (lift - past) * (1 - Math.exp(-dt / SETTLE_S))
+    pointer.x += (clamp(turn(now.side - rest.side) / SIDE) - pointer.x) * k
+    pointer.y += (clamp(turn(now.lift - rest.lift) / LIFT) - pointer.y) * k
   }
 }

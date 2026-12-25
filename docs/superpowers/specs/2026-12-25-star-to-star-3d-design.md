@@ -96,7 +96,8 @@ M mutes. Losing window focus pauses.
 By touch, the crosshair moves as the finger does, from wherever it was, so the finger never covers it. The guns fire while the
 finger is down. Lifting it lets the crosshair glide back to the middle on board, which holds the ship still. A second finger can press buttons.
 
-Steering by tilt is a choice in the menu. However the phone is held when a flight starts or resumes is straight ahead. If the
+Steering by tilt is a choice in the menu. However the player holds the phone is straight ahead: it is
+learned in the first two seconds, and a new way of holding it is learned over a few more. If the
 phone never tells how it is held, or the player says no, dragging still works.
 
 ## Phones and tablets
