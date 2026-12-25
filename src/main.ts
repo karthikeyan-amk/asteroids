@@ -104,6 +104,7 @@ async function start() {
     layout()
   }
   layout = () => {
+    screens.fitOptions()
     const w = innerWidth, h = innerHeight, tall = h > w
     const edge = (q: string, side: 'top' | 'bottom') => document.querySelector(q)?.getBoundingClientRect()[side]
     let band: Band | null = null
@@ -296,6 +297,7 @@ function pause() {
   drag.drop()
   mode = 'paused'
   screens.pause(options, from!, to!, flight!.progress)
+  layout()
 }
 
 function resume() {

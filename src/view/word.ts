@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 /** For words drawn into a scene. */
-export const FONT = "900 400px 'Avenir Next Condensed', 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif"
+export const FONT = "900 400px 'Avenir Next Condensed', 'DIN Condensed', 'Roboto Condensed', sans-serif-condensed, 'Arial Narrow', sans-serif"
 
 /** A star's name in capitals, lit from below by the star itself. `ratio` is its width over its height. */
 export function drawName(name: string, color: THREE.Color): { texture: THREE.Texture; ratio: number } {

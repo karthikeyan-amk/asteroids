@@ -5,7 +5,7 @@
   --sun: #ffcf7a;
   --hot: #ff7d5c;
   --back: #05060f;
-  --wide: 'Avenir Next Condensed', 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  --wide: 'Avenir Next Condensed', 'DIN Condensed', 'Roboto Condensed', sans-serif-condensed, 'Arial Narrow', sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }

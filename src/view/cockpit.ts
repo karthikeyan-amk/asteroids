@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { FAR, HULL, LOW_FUEL, POWER_S, RADIUS, REACH_X, type Flight } from '../game/flight'
 
 const INK = '#d7f7f2', TEAL = '#7cf5e6', DIM = '#5f8f96', GREEN = '#4fe884', HOT = '#ff7d5c', AMBER = '#ffc45a'
-const FONT = "'Avenir Next Condensed', 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif"
+const FONT = "'Avenir Next Condensed', 'DIN Condensed', 'Roboto Condensed', sans-serif-condensed, 'Arial Narrow', sans-serif"
 const HIGH = 256
 
 /**

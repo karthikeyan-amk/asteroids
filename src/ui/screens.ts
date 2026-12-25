@@ -40,14 +40,23 @@ export class Screens {
   }
 
   private options(o: Options) {
-    const shoot = this.touch ? 'While you touch' : 'Mouse or Space', onOff = ['On', 'Off']
+    const shoot = this.touch ? 'On touch' : 'Mouse or Space', onOff = ['On', 'Off']
     return `<div class="options">
       ${this.option('view', 'View', Object.values(VIEW_NAME), VIEW_NAME[o.view])}
-      ${this.touch ? this.option('steering', 'Steering', ['Tilt the phone', 'Drag a finger'], o.steering === 'tilt' ? 'Tilt the phone' : 'Drag a finger') : ''}
+      ${this.touch ? this.option('steering', 'Steering', ['Tilt', 'Drag'], o.steering === 'tilt' ? 'Tilt' : 'Drag') : ''}
       ${this.option('shooting', 'Shooting', ['Automatic', shoot], o.autoFire ? 'Automatic' : shoot)}
       ${this.option('graphics', 'Graphics', Object.values(GRAPHICS_NAME), GRAPHICS_NAME[o.graphics])}
       ${this.option('music', 'Music', onOff, o.music ? 'On' : 'Off')}
       ${this.option('sound', 'Sound', onOff, o.muted ? 'Off' : 'On')}</div>`
+  }
+
+  /** Phones have their own fonts and text sizes. If the settings are too wide for the screen, they shrink to fit. */
+  fitOptions() {
+    const e = this.root.querySelector<HTMLElement>('.options')
+    if (!e) return
+    e.style.fontSize = ''
+    const room = e.parentElement!.clientWidth - parseFloat(getComputedStyle(e.parentElement!).paddingLeft) * 2
+    if (e.scrollWidth > room) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * room / e.scrollWidth * 0.97}px`
   }
 
   /** Shows changed settings in place, so the rest of the screen stays as it is. */
@@ -175,7 +184,7 @@ export class Screens {
   }
 
   private keys(o: Options) {
-    return this.touch && o.steering === 'tilt' ? `<b>Tilt the phone</b> to steer${o.autoFire ? '' : ', and <b>hold a finger down</b> to shoot'}. However you hold it when you start is straight ahead.` : this.touch ? `<b>Drag a finger</b> anywhere to steer${o.autoFire ? '' : ' and shoot'}. <b>Lift it</b> to steady the ship.` : `<b>Mouse, arrows or WASD</b> to steer, ${o.autoFire ? '' : '<b>mouse button or Space</b> to shoot, '}<b>V</b> to change view, <b>P</b> to pause, <b>M</b> for sound`
+    return this.touch && o.steering === 'tilt' ? `<b>Tilt the phone</b> to steer${o.autoFire ? '' : ', and <b>hold a finger down</b> to shoot'}. Hold it any way you like.` : this.touch ? `<b>Drag a finger</b> anywhere to steer${o.autoFire ? '' : ' and shoot'}. <b>Lift it</b> to steady the ship.` : `<b>Mouse, arrows or WASD</b> to steer, ${o.autoFire ? '' : '<b>mouse button or Space</b> to shoot, '}<b>V</b> to change view, <b>P</b> to pause, <b>M</b> for sound`
   }
 
   pause(o: Options, from: Star, to: Star, progress: number) {

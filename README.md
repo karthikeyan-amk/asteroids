@@ -43,7 +43,7 @@ Large rocks take three hits and split into two medium ones. Medium rocks take tw
 | P or Esc | Pause |
 | M | All sound on or off (music has its own switch in the menu) |
 
-On a phone or tablet, drag a finger anywhere to steer and shoot, and lift it to steady the ship. Buttons at the bottom pause and change the view. You can also steer by tilting: set Steering to Tilt the phone in the menu, and hold a finger down to shoot.
+On a phone or tablet, drag a finger anywhere to steer and shoot, and lift it to steady the ship. Buttons at the bottom pause and change the view. You can also steer by tilting: set Steering to Tilt in the menu, and hold a finger down to shoot.
 
 In the cockpit and riding views, the ship flies towards the pointer for as long as it is away from the middle of the screen. You can turn on automatic shooting in the menu. If your computer gets warm, set Graphics to Cooler there too. The game pauses by itself when you switch to another window.
 
