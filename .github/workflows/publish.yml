@@ -1,8 +1,8 @@
 name: Publish the game
+# The game goes online when a release is made on GitHub, not on every push.
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  release:
+    types: [released]
 permissions:
   contents: read
   pages: write
