@@ -77,7 +77,7 @@ export class Screens {
     const h = home(j)
     // The name itself is part of the 3D scene, with the home star for its O.
     this.root.innerHTML = `<section class="title" style="--c:${css(h)}"><h1>Asteroids</h1>
-      ${this.stats.asks ? `<div class="ask-stats" role="region" aria-label="Statistics"><p>May Google Analytics count how you play? It uses cookies.</p>
+      ${this.stats.asks ? `<div class="ask-stats" role="region" aria-label="Statistics"><p>Can we count how you play? It uses cookies. <a href="https://github.com/karthikeyan-amk/asteroids#statistics" target="_blank" rel="noopener">Learn more</a></p>
         <button data-act="allow">Allow</button><button data-act="refuse">No thanks</button></div>` : ''}
       <div class="start"><p class="lead">${reached
         ? `You're at ${h.name}, ${num(reached)} ${reached === 1 ? 'star' : 'stars'} from where you began, with ${num(j.score)} points.`
