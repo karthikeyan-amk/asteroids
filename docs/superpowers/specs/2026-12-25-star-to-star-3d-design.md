@@ -83,7 +83,7 @@ turns red and dashed on iron.
 ## Graphics
 | Setting | Pixels for each of the window's | Most frames a second | Glow and shadows |
 |---|---|---|---|
-| Cooler | 1 | 30 | No |
+| Battery saver | 1 | 30 | No |
 | Balanced (the default) | 1.5 | 60 | Yes |
 | Best | 2 | No limit | Yes |
 
@@ -103,6 +103,12 @@ phone never tells how it is held, or the player says no, dragging still works.
 ## Phones and tablets
 The 3D picture is fitted into the free space between the words, so they never cross. On a phone the pilot leans in: the window
 fills the screen, the cut-off instruments go dark, and the flight display names the hull, the fuel and the way instead.
+
+Settings keep room for their longest value, so changing one moves nothing. If a phone's font is too wide for them, they shrink.
+
+## Statistics
+Only the published game counts anything. Cloudflare counts visits without cookies. Google Analytics counts flights, stars reached,
+ships lost and changed settings, and loads only after the player allows it. The game asks once. After that it is a choice in the menu.
 
 ## Objects
 Solid objects are modelled in Blender and exported as `.glb` files, which Three.js loads. Things made

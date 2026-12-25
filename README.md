@@ -43,11 +43,17 @@ Large rocks take three hits and split into two medium ones. Medium rocks take tw
 | P or Esc | Pause |
 | M | All sound on or off (music has its own switch in the menu) |
 
-On a phone or tablet, drag a finger anywhere to steer and shoot, and lift it to steady the ship. Buttons at the bottom pause and change the view. You can also steer by tilting: set Steering to Tilt in the menu, and hold a finger down to shoot.
-
-In the cockpit and riding views, the ship flies towards the pointer for as long as it is away from the middle of the screen. You can turn on automatic shooting in the menu. If your computer gets warm, set Graphics to Cooler there too. The game pauses by itself when you switch to another window.
+In the cockpit and riding views, the ship flies towards the pointer for as long as it is away from the middle of the screen. You can turn on automatic shooting in the menu. If your computer gets warm, set Graphics to Battery saver there too. The game pauses by itself when you switch to another window.
 
 ![Riding close behind the ship's canopy, with asteroids in front of an orange star](docs/riding.jpg)
+
+### On a phone or tablet
+
+Drag a finger anywhere to steer and shoot, and lift it to steady the ship. Buttons at the bottom pause and change the view.
+
+You can also steer by tilting: set Steering to Tilt in the menu, and hold a finger down to shoot. Hold the phone any way you like. The game learns it in the first two seconds of a flight. An iPhone asks for permission first.
+
+![Three phone screens: the start screen, choosing the next star, and flying from the cockpit](docs/phone.jpg)
 
 ## Power-ups
 
@@ -71,7 +77,7 @@ Both commands expect Blender in the Applications folder of a Mac.
 
 ## Statistics
 
-The published game counts visits with Cloudflare Web Analytics, which uses no cookies. If a player allows it, Google Analytics also counts flights, stars reached, ships lost and changed settings. The player can turn that off again with Statistics in the menu. Neither runs with `npm run dev`.
+The published game counts visits with Cloudflare Web Analytics, which uses no cookies. If a player allows it, Google Analytics also counts flights, stars reached, ships lost and changed settings. The player can turn that on or off at any time with Statistics in the menu. Neither runs with `npm run dev`.
 
 ## Code
 
@@ -83,7 +89,9 @@ The published game counts visits with Cloudflare Web Analytics, which uses no co
 | [`tests/web`](tests/web) | Tests for the rules |
 | [`docs/superpowers/specs`](docs/superpowers/specs) | The design note |
 
-Run the tests with `npm test`. Make a version to put online with `npm run build`, which writes to `dist`. Every push to `main` is tested and put online by [GitHub Actions](.github/workflows/publish.yml).
+Run the tests with `npm test`. Make a version to put online with `npm run build`, which writes to `dist`. Every push to `main` is [tested](.github/workflows/test.yml).
+
+To put a new version online, set the version in `package.json` and make a [release](https://github.com/karthikeyan-amk/asteroids/releases) with a tag such as `v2.1.0`. GitHub Actions then [publishes it](.github/workflows/publish.yml).
 
 ## The first version
 
