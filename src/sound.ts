@@ -38,6 +38,9 @@ export class Sound {
   private near!: GainNode
   private echo!: GainNode
   private music!: GainNode
+  /** Turns the music down for a moment, so a big hit stands out. */
+  private duck!: GainNode
+  private grit!: Float32Array<ArrayBuffer>
   private noise!: AudioBuffer
   private engine!: GainNode
   private tone!: BiquadFilterNode
@@ -107,8 +110,12 @@ export class Sound {
     this.near.connect(little).connect(this.echo)
     this.music = c.createGain()
     this.music.gain.value = 0
-    this.music.connect(this.out)
-    this.music.connect(this.echo)
+    this.duck = c.createGain()
+    this.music.connect(this.duck)
+    this.duck.connect(this.out)
+    this.duck.connect(this.echo)
+    this.grit = new Float32Array(1025)
+    for (let i = 0; i < 1025; i++) this.grit[i] = Math.tanh((i / 512 - 1) * 4)
 
     // The engine: rushing gas and two low notes that beat against each other.
     this.engine = c.createGain()
@@ -155,7 +162,7 @@ export class Sound {
     this.engine.gain.setTargetAtTime(flying ? 0.24 + 0.1 * s.push : s.at === 'ending' ? 0.1 : 0, t, 0.15)
     this.tone.frequency.setTargetAtTime((s.inside ? 120 : 190) + s.progress * 110 + s.push * 170, t, 0.12)
     for (const [i, o] of this.hums.entries()) o.frequency.setTargetAtTime(48 + i * 0.7 + s.progress * 10 + s.push * 7, t, 0.15)
-    this.space.frequency.setTargetAtTime(s.inside ? 2400 : 18000, t, 0.12)
+    this.space.frequency.setTargetAtTime(s.inside ? 6000 : 18000, t, 0.12)
     this.music.gain.setTargetAtTime(!this.hasMusic ? 0 : s.at === 'paused' ? MUSIC * 0.35 : MUSIC, t, 0.4)
     if (this.next < t) this.next = t + 0.05
     while (this.next < t + AHEAD_S) {
@@ -274,7 +281,7 @@ export class Sound {
     if (!at || !f) { this.bus = this.near; this.pan = 0; return 1 }
     this.bus = this.space
     this.pan = clamp((at.x - f.ship.x) / 13, -0.85, 0.85)
-    return 1 / (1 + Math.max(0, at.z) / 70)
+    return 1 / (1 + Math.max(0, at.z) / 150)
   }
   private outlet(g: GainNode) {
     const p = this.ctx!.createStereoPanner()
@@ -313,6 +320,55 @@ export class Sound {
     s.stop(t + rise + time)
   }
 
+  /** A sharp burst around one pitch, like stone splitting. */
+  private crack(freq: number, time: number, gain: number, delay = 0) {
+    const c = this.ctx!, t = this.now + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain()
+    s.buffer = this.noise
+    f.type = 'bandpass'
+    f.frequency.setValueAtTime(freq * 1.5, t)
+    f.frequency.exponentialRampToValueAtTime(freq * 0.6, t + time)
+    f.Q.value = 0.9
+    g.gain.setValueAtTime(gain, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + time)
+    s.connect(f).connect(g)
+    this.outlet(g)
+    s.start(t, Math.random())
+    s.stop(t + time)
+  }
+
+  /** A heavy blow. Its grit adds higher notes, so small speakers that cannot play the bass still carry the weight. */
+  private thump(from: number, to: number, time: number, gain: number) {
+    const c = this.ctx!, t = this.now, o = c.createOscillator(), body = c.createGain(), w = c.createWaveShaper(), g = c.createGain()
+    o.type = 'triangle'
+    o.frequency.setValueAtTime(from, t)
+    o.frequency.exponentialRampToValueAtTime(to, t + time * 0.6)
+    body.gain.setValueAtTime(1, t)
+    body.gain.exponentialRampToValueAtTime(0.05, t + time)
+    w.curve = this.grit
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.002)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + time)
+    o.connect(body).connect(w).connect(g)
+    this.outlet(g)
+    o.start(t)
+    o.stop(t + time)
+  }
+
+  /** Pieces knocking together as they scatter, fewer and softer as they go. */
+  private rubble(pieces: number, gain: number, after: number) {
+    for (let i = 0; i < pieces; i++) {
+      const late = i / pieces
+      this.crack(500 + Math.random() * 1500, 0.04 + Math.random() * 0.05, gain * (1 - 0.7 * late), after + late * late * 0.6 + Math.random() * 0.05)
+    }
+  }
+
+  private dip(time: number) {
+    const t = this.now, g = this.duck.gain
+    g.cancelScheduledValues(t)
+    g.setTargetAtTime(0.35, t, 0.01)
+    g.setTargetAtTime(1, t + 0.09, time / 3)
+  }
+
   /** Notes above the key, one after another. */
   private tune(steps: number[], gap: number, gain = 0.16, long = 0.7) {
     steps.forEach((n, i) => this.pluck(this.now + i * gap, this.key + 24 + n, gain * 1.8, long, this.pan, this.bus))
@@ -333,21 +389,29 @@ export class Sound {
     if (!this.ctx || c.type === 'shot') return
     const k = this.place(c.at, f)
     switch (c.type) {
-      case 'chip': this.boom(3800, 0.1, 0.8 * k); this.beep(420, 190, 0.09, 0.4 * k, 'triangle'); break
+      case 'chip':
+        this.crack(2600, 0.05, 1.3 * k)
+        this.thump(340, 110, 0.13, 0.55 * k)
+        this.boom(1500, 0.14, 0.5 * k)
+        this.rubble(2, 0.3 * k, 0.05)
+        break
       case 'break': {
-        const size = { large: 1, medium: 0.7, small: 0.45 }[c.size]
-        this.boom(900 + 1600 * (1 - size), 0.35 + 0.6 * size, (0.55 * size + 0.2) * k)
-        this.beep(130 / size, 34, 0.3 + 0.3 * size, 0.5 * size * k)
-        // Stones rattle away.
-        for (let i = 0; i < 3; i++) this.boom(2400 + 900 * i, 0.05, 0.13 * k, 0.07 + i * 0.06 + Math.random() * 0.04)
+        const size = { large: 1, medium: 0.75, small: 0.5 }[c.size]
+        this.dip(0.3 + 0.4 * size)
+        // The shell splits, the weight lands, and the pieces fly apart.
+        this.crack(1500 / size, 0.09, 1.7 * k)
+        this.crack(700 / size, 0.16, 1.1 * k, 0.025)
+        this.thump(300 / size, 62, 0.22 + 0.3 * size, (0.35 + 0.35 * size) * k)
+        this.boom(1100 + 1400 * size, 0.35 + 0.75 * size, (0.4 + 0.4 * size) * k)
+        this.rubble(Math.round(4 + 5 * size), 0.5 * k, 0.1)
         this.place(null)
-        if (f.hits > 0) this.tune([SCALE[Math.min(SCALE.length - 1, f.hits - 1)] + 12], 0, 0.1, 0.5)
+        if (f.hits > 0) this.tune([SCALE[Math.min(SCALE.length - 1, f.hits - 1)] + 12], 0, 0.07, 0.5)
         break
       }
       case 'clang': for (const [n, g] of [[1180, 0.26], [1873, 0.17], [2951, 0.1]]) this.beep(n, n * 0.985, 0.5, g * k, 'sine'); break
       case 'saucer': for (let i = 0; i < 4; i++) this.beep(i % 2 ? 330 : 494, i % 2 ? 494 : 330, 0.22, 0.34, 'triangle', i * 0.2); break
       case 'saucerHit': this.beep(620, 280, 0.14, 0.4 * k, 'square'); this.boom(3000, 0.1, 0.5 * k); break
-      case 'saucerDown': this.boom(2200, 1.1, 0.8); this.beep(1100, 55, 0.9, 0.28, 'square'); this.place(null); this.tune([12, 15, 19, 24], 0.06, 0.1); break
+      case 'saucerDown': this.dip(0.6); this.crack(1900, 0.12, 1.4 * k); this.thump(280, 55, 0.45, 0.6 * k); this.boom(2200, 1.1, 0.8); this.beep(1100, 55, 0.9, 0.28, 'square'); this.place(null); this.tune([12, 15, 19, 24], 0.06, 0.1); break
       case 'bolt': this.beep(1100, 190, 0.28, 0.45 * k, 'sawtooth'); break
       default: this.place(null); this.aboard(c, f)
     }
@@ -357,6 +421,9 @@ export class Sound {
   private aboard(c: Cue, f: Flight) {
     switch (c.type) {
       case 'hurt':
+        this.dip(0.8)
+        this.crack(900, 0.14, 1.8)
+        this.thump(240, 48, 0.55, 1)
         this.boom(1500, 0.8, 0.9)
         this.beep(150, 32, 0.7, 0.6)
         for (let i = 0; i < 2; i++) this.beep(880, 870, 0.14, 0.1, 'square', 0.25 + i * 0.2)
