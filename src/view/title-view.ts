@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Star } from '../game/map'
 import { Flame, rockMaterial } from './effects'
+import { fit, type Band } from './fit'
 import type { Models } from './models'
 import { Sky, StarBall, starColor } from './star'
 import { FONT } from './word'
@@ -109,6 +110,12 @@ export class TitleView {
   get gone(): number { return this.left < 0 ? 0 : Math.min(1, this.left / LEAVING_S) }
 
   set shadows(on: boolean) { this.key.castShadow = on }
+
+  /** Keeps the name and the ship clear of the words. */
+  fit(w: number, h: number, band: Band | null) {
+    const tall = this.camera.aspect < 1
+    fit(this.camera, w, h, band, tall ? 0.12 : 0.05, tall ? 0.66 : 0.84)
+  }
 
   resize(w: number, h: number, ratio: number) {
     this.sky.ratio(ratio)

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Star } from '../game/map'
 import { Flame } from './effects'
+import { fit, type Band } from './fit'
 import type { Models } from './models'
 import { Sky, StarBall, starColor } from './star'
 import { drawName } from './word'
@@ -72,12 +73,15 @@ export class PlaceView {
     this.time = calm.matches ? 9 : 0
   }
 
+  /** Keeps the name and the ship clear of the words. */
+  fit(w: number, h: number, band: Band | null) {
+    const tall = this.camera.aspect < 1
+    fit(this.camera, w, h, band, tall ? 0.47 : 0.26, tall ? 0.69 : 0.6)
+  }
+
   resize(w: number, h: number, ratio: number) {
     this.sky.ratio(ratio)
     this.camera.aspect = w / h
-    // In a tall window the words need more room, so the picture moves up.
-    if (h > w) this.camera.setViewOffset(w, h, 0, h * 0.15, w, h)
-    else this.camera.clearViewOffset()
     this.camera.updateProjectionMatrix()
   }
 

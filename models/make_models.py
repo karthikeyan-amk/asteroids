@@ -128,11 +128,12 @@ def marker(name, at):
 
 
 def join_still():
-    """Joins the parts that never move, one object for each material, so they are quick to draw."""
+    """Joins the parts that never move, one object for each material, so they are quick to draw.
+    The overhead display stays apart, because phones have no room for it."""
     groups = {}
     for ob in list(bpy.context.scene.objects):
         if ob.type == "MESH" and ob.parent is None:
-            groups.setdefault(ob.data.materials[0].name, []).append(ob)
+            groups.setdefault((ob.data.materials[0].name, ob.name.startswith("over_")), []).append(ob)
     for obs in groups.values():
         bpy.ops.object.select_all(action="DESELECT")
         for ob in obs:

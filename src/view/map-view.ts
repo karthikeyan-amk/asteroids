@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { choices, home, type Journey } from '../game/journey'
 import { waysFrom, type Star } from '../game/map'
 import { Flame } from './effects'
+import { fit, type Band } from './fit'
 import type { Models } from './models'
 import { Sky, StarBall, starColor } from './star'
 import { drawName } from './word'
@@ -51,12 +52,12 @@ export class MapView {
   resize(w: number, h: number, ratio: number) {
     this.sky.ratio(ratio)
     this.camera.aspect = w / h
-    // In a tall window the words need more room, so the picture moves up.
-    if (h > w) this.camera.setViewOffset(w, h, 0, h * 0.15, w, h)
-    else this.camera.clearViewOffset()
     this.camera.updateProjectionMatrix()
     if (this.journey) this.build(this.journey)
   }
+
+  /** Keeps the name, the stars and the ship clear of the words. */
+  fit(w: number, h: number, band: Band | null) { fit(this.camera, w, h, band, this.camera.aspect < 1 ? 0.26 : 0.2, 0.78) }
 
   show(j: Journey) {
     this.journey = j
@@ -87,7 +88,7 @@ export class MapView {
       this.world.add(ball)
       this.balls.push({ star, ball, size, open: layer === 0 })
     }
-    open.forEach((s, i) => { add(s, 0, (i - (open.length - 1) / 2) * (open.length === 2 ? 0.86 : 0.6)); this.way(s, spots.get(key(s))!) })
+    open.forEach((s, i) => { add(s, 0, (i - (open.length - 1) / 2) * (open.length === 2 ? 0.86 : 0.6) * (this.camera.aspect > 1.9 ? 0.64 : 1)); this.way(s, spots.get(key(s))!) })
     // Further stars are only hinted at.
     let layer = open
     for (let d = 1; d < LAYERS.length; d++) {

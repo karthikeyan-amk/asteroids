@@ -144,6 +144,7 @@ export class FlightView {
   resize(w: number, h: number, ratio: number) {
     this.camera.aspect = w / h
     this.high = h
+    this.cockpit.shape(w, h)
     this.ratio = ratio
     this.sky.ratio(ratio)
     this.lens(this.fov)
@@ -517,6 +518,9 @@ export class FlightView {
       const seat = this.seat(f, 'cockpit')
       this.cockpit.position.copy(seat.at)
       this.cockpit.quaternion.copy(seat.turn)
+      // On a phone the pilot leans in, so the window fills more of the screen.
+      const near = this.cockpit.lean
+      this.cockpit.translateY(near.y).translateZ(near.z)
       // The seat lags a little behind the ship, and the hull hums.
       const move = calm.matches ? 0 : 1
       this.cockpit.translateX(-f.ship.vx * 0.0011 * move + Math.sin(this.time * 71) * this.shake * 0.02 * move)

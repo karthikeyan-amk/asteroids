@@ -1,3 +1,4 @@
+import { small } from './fit'
 import * as THREE from 'three'
 import { FAR, HULL, LOW_FUEL, POWER_S, RADIUS, REACH_X, type Flight } from '../game/flight'
 
@@ -139,8 +140,22 @@ export class Cockpit extends THREE.Group {
   private holoStar = new THREE.Group()
   private shipLight = hologram(TEAL)
   private starLight = hologram(AMBER)
+  /** How far the cockpit is moved, from the pilot's eyes. */
+  lean = { y: 0, z: 0 }
+  private overhead: THREE.Object3D[] = []
   private fuelArc = new Arc('FUEL', -1)
   private wayArc = new Arc('ARRIVAL', 1)
+
+  /** On a phone the window matters most: the pilot leans in, and the flight display takes over the smallest readings. */
+  shape(w: number, h: number) {
+    const phone = small(w, h), tall = h > w
+    this.lean = !phone ? { y: 0, z: 0 } : tall ? { y: -0.14, z: 0.42 } : { y: -0.1, z: 0.16 }
+    this.fuelArc.visible = this.wayArc.visible = !phone
+    this.holoShip.visible = this.holoStar.visible = !phone
+    for (const o of this.overhead) o.visible = !phone
+    // The edge of the screen cuts these off, and half a reading says nothing.
+    for (const s of [this.left, this.right, this.dialsLeft, this.dialsRight]) s.mesh.visible = !phone
+  }
 
   constructor(model: THREE.Object3D, ship: THREE.Object3D) {
     super()
@@ -175,6 +190,7 @@ export class Cockpit extends THREE.Group {
     part('dials_right').add(this.dialsRight.mesh)
     part('glass').add(this.glass.mesh)
     part('screen_over').add(this.over.mesh)
+    model.traverse(o => { if (/^(screen_)?over/.test(o.name)) this.overhead.push(o) })
     this.stick = part('stick')
     this.throttle = part('throttle')
     this.lamp.position.set(0, -0.2, -0.5)

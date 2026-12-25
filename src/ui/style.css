@@ -9,7 +9,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--back); color: var(--ink); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--back); color: var(--ink); touch-action: none; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 body { font: 500 17px/1.4 var(--wide); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #ui { position: fixed; inset: 0; }
@@ -123,6 +123,15 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 .yoke[data-on='iron'] { color: var(--hot); border-style: dashed; }
 .look { position: absolute; right: clamp(18px, 3vmin, 36px); bottom: 20px; pointer-events: auto; display: flex; gap: 9px; align-items: center; padding: 6px 4px; color: var(--ink); font-weight: 600; text-shadow: 0 0 6px var(--back); }
 .look kbd { font: inherit; min-width: 1.6em; text-align: center; border: 1.5px solid; border-radius: 4px; background: rgb(5 6 15 / 0.6); }
+.halt { display: none; }
+/* Fingers need bigger buttons, and room beside a phone's camera and corners. */
+.touch .look kbd { display: none; }
+.touch .look, .touch .halt { min-height: 48px; min-width: 48px; align-items: center; justify-content: center; bottom: max(10px, env(safe-area-inset-bottom)); }
+.touch .look { padding: 0 16px; right: max(14px, env(safe-area-inset-right)); border: 1.5px solid rgb(232 238 255 / 0.45); border-radius: 24px; background: rgb(5 6 15 / 0.55); }
+.touch .halt { display: flex; gap: 6px; position: absolute; left: max(14px, env(safe-area-inset-left)); pointer-events: auto; border: 1.5px solid rgb(232 238 255 / 0.45); border-radius: 50%; background: rgb(5 6 15 / 0.55); }
+.halt i { width: 5px; height: 18px; background: var(--ink); }
+.touch .hud .top { left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); }
+.touch .title .options button, .touch .plain { min-height: 40px; }
 .edge { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 150px 30px rgb(255 70 40 / 0.6); }
 
 /* When something went wrong */
@@ -138,5 +147,56 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
   .way { grid-column: 1 / -1; grid-row: 2; }
   .tally, .hint { text-align: left; justify-content: start; }
   .trip { grid-template-columns: auto minmax(50px, 1fr) auto; gap: 10px; }
+}
+/* On an upright tablet, tips go between the overhead display and the target. */
+@media (orientation: portrait) and (min-width: 601px) { .inside .say { top: 32%; } }
+/* Phones, either way up: the picture gets the room, and the words get out of its way. */
+@media (max-height: 480px), (max-width: 600px) {
+  .title { padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+  .title .lead { font-size: 18px; }
+  .title .actions { margin-top: 14px; }
+  .title .options { font-size: 16px; }
+  .title .keys { margin-top: 14px; font-size: 15px; }
+  .map-top { left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
+  .map-top h2 { font-size: 24px; }
+  .map-top .right { display: flex; gap: 16px; align-items: baseline; }
+  .map-top .right .num { font-size: 20px; }
+  .map-top p, .map-top .trail, .map .lead, .map .tag { display: none; }
+  .map .facts { margin-top: 0; }
+  .map .facts b { font-size: 24px; }
+  /* Fuel, hull and the way are always shown with their names here. */
+  .inside .gauges { visibility: visible; }
+  .hud .score { font-size: 28px; }
+  .hud .combo { font-size: 15px; }
+  .hud .way .names { font-size: 15px; }
+  .gauges { gap: 5px; font-size: 15px; text-shadow: 0 0 6px var(--back), 0 0 2px var(--back); }
+  .hull i { width: 20px; height: 9px; }
+  .fuel u { width: 76px; height: 8px; }
+  .inside .powers { visibility: visible; }
+  .powers { font-size: 16px; bottom: 24px; }
+  .say { font-size: 20px; padding: 0 16px; }
+}
+/* Sideways there is little height, so things stand in a row. */
+@media (max-height: 480px) {
+  .title { gap: 10px 28px; }
+  .touch .title .options button { min-height: 30px; }
+  .title:not(.paused) .options { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); max-width: calc(100% - 250px); flex-direction: row; justify-content: flex-end; gap: 0 18px; }
+  .title.paused .options { gap: 0; }
+  .place .trail, .route span { display: none; }
+  .tally { grid-auto-flow: column; grid-template-rows: auto auto; gap: 0 26px; }
+  .tally dd { font-size: 26px; }
+  .hud .top { grid-template-columns: 1fr minmax(160px, 30vw) 1fr; }
+  .hud .way { gap: 3px; }
+  .say, .inside .say { top: 19%; }
+}
+@media (max-width: 600px) {
+  .title { gap: 14px; }
+  .touch .title .options button { min-height: 34px; }
+  .title .options { gap: 0 22px; }
+  .hud .top { gap: 6px 16px; }
+  .routes .route { padding-top: 7px; padding-bottom: 7px; }
+  .tally { grid-auto-flow: column; grid-template-rows: auto auto; gap: 0 26px; }
+  .place .trail { margin-top: 12px; }
+  .say, .inside .say { top: 17%; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
