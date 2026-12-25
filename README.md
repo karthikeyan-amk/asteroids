@@ -1,55 +1,49 @@
-<img src="docs/icon.png" width="96" alt="">
+# Asteroids: Star to Star
 
-# Asteroids
+A 3D space game for the browser. Fly from star to star, break asteroids for the fuel inside them, and see how far you get. The map never ends.
 
-A small asteroid shooter for macOS, written in [Blood](https://github.com/anomalyco/blood).
+![The view from the cockpit: a star ahead, asteroids, two fuel crystals, and a dashboard with a radar](docs/cockpit.jpg)
 
-![The ship dodging a saucer and its shots, with a ×3 combo running](docs/screenshot.png)
+## Play
 
-Turn, drift and shoot. Large rocks split into two medium ones, and medium rocks into two small ones. Clear them all and a bigger, faster wave arrives. Saucers cross the screen and shoot back. You have three lives, and every 5,000 points earns another.
+You need [Node.js](https://nodejs.org) 22.12 or newer. In the project folder, run:
 
-## Download
+```sh
+npm install
+npm run dev
+```
 
-**[Download Asteroids for Mac](https://github.com/karthikeyan-amk/asteroids/releases/latest)**. You need a Mac with Apple Silicon (M1 or newer) and macOS 15 or newer.
+Then open the address it prints. To watch the game play itself, add `?demo` to the address.
 
-1. Download the zip file and double-click it to unzip it.
-2. Move **Asteroids** to your Applications folder and open it.
-3. The first time, macOS says it can't check the app, because it isn't signed by a registered Apple developer. Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+## How it works
 
-You only need step 3 once. If you'd rather not, you can [build it yourself](#build-it-yourself).
+Choose one of the two or three stars you can reach, and fly there. When you arrive, that star becomes your home and your progress is saved. If you don't make it, your escape pod takes you back to the star you left. You never go back to the beginning.
+
+- **Fuel:** a full tank lasts about half a trip. Broken rocks can leave green crystals. Fly through them to refuel.
+- **Hull:** three hits and the ship is lost.
+- **Iron rocks:** the dark, shiny ones can't be broken. Dodge them.
+- **Storms:** two come on every trip.
+- **Saucers:** they shoot back, from the second star on.
+
+Large rocks take three hits and split into two medium ones. Medium rocks take two hits and split into two small ones. Hits close together build a combo, up to ×5.
 
 ## Controls
 
 | Key | Action |
 |---|---|
-| ← → or A D | Turn |
-| ↑ or W | Thrust |
-| Space | Fire, when shooting is set to **SPACE** (hold to keep firing) |
-| ↓ or S | Hyperspace: jump to a clear spot (recharges in 5 seconds) |
-| P | Pause or resume |
-| Enter | Start, resume or play again |
-| M | Mute or unmute |
-| Esc | Quit |
+| Mouse, arrow keys or WASD | Steer |
+| Mouse button or Space | Shoot at what you point at (hold to keep firing) |
+| V | Change the view: cockpit, from behind, or riding close |
+| P or Esc | Pause |
+| M | All sound on or off (music has its own switch in the menu) |
 
-The ship shoots by itself. To shoot with Space instead, click **SPACE** under Options on the title, pause or game-over screen. You can turn the sound off there too. The game remembers both choices.
+In the cockpit and riding views, the ship flies towards the pointer for as long as it is away from the middle of the screen. You can turn on automatic shooting in the menu. If your computer gets warm, set Graphics to Cooler there too. The game pauses by itself when you switch to another window.
 
-The game pauses by itself when you switch to another window.
-
-## Scoring
-
-| Target | Points |
-|---|---|
-| Large | 20 |
-| Medium | 50 |
-| Small | 100 |
-| Saucer | 200 |
-| Hunter saucer (small, aims at you, from 8,000 points) | 1,000 |
-
-Hits less than two seconds apart build a combo. Every four hits raise the multiplier, up to ×5. Your best score is saved on your Mac.
+![Riding close behind the ship's canopy, with asteroids in front of an orange star](docs/riding.jpg)
 
 ## Power-ups
 
-Saucers always drop one, and rocks sometimes do.
+Rocks sometimes drop one, and saucers always do.
 
 | Ring | Effect |
 |---|---|
@@ -58,33 +52,30 @@ Saucers always drop one, and rocks sometimes do.
 | Orange, with two arrows | Rapid fire for 9 seconds |
 | White, with a star | Nova: breaks everything near you |
 
-## Build it yourself
+## Models
 
-You need a Mac with Apple Silicon, macOS 15 or newer, Xcode Command Line Tools 16.3 or newer, and [Blood](https://github.com/anomalyco/blood#get-started). It was built with Blood 0.0.19. Blood is pre-alpha, so other versions may not work.
+The ship, cockpit, rocks and other objects are made in [Blender](https://www.blender.org). You only need Blender to change them.
 
-In the project folder, run:
+- **The ship** is `models/ship_finished.blend`. Edit and save it, then run `npm run ship` to put it in the game.
+- **Everything else** is built by `models/make_models.py`. Run `npm run models` after changing it.
 
-```sh
-blood build asteroids.main -o ./asteroids
-./asteroids
-```
-
-To watch the game play itself, run `./asteroids --demo`. To make the app and its zip file, run `tools/package.sh 1.0.6`.
+Both commands expect Blender in the Applications folder of a Mac.
 
 ## Code
 
-| File | Contents |
+| Folder | Contents |
 |---|---|
-| [`src/game.blood`](src/game.blood) | The rules: movement, collisions, scoring and waves |
-| [`src/draw.blood`](src/draw.blood) | The drawing |
-| [`src/menu.blood`](src/menu.blood) | The title, pause and game-over screens |
-| [`src/sound.blood`](src/sound.blood) | The sound effects, all generated in code |
-| [`src/sound.c`](src/sound.c) | A small mixer that plays them through macOS |
-| [`src/save.blood`](src/save.blood) | The saved best score and options |
-| [`src/main.blood`](src/main.blood) | The window, the game loop and the keys |
-| [`docs/design.md`](docs/design.md) | The design note |
+| [`src/game`](src/game) | The rules: flight, map, steering and progress. No graphics |
+| [`src/view`](src/view) | The 3D drawing, with [Three.js](https://threejs.org) |
+| [`src/ui`](src/ui) | The menus and the flight display |
+| [`tests/web`](tests/web) | Tests for the rules |
+| [`docs/superpowers/specs`](docs/superpowers/specs) | The design note |
 
-Speeds and the fire rate are at the top of `src/game.blood`. Run the tests with `blood test`.
+Run the tests with `npm test`. Make a version to put online with `npm run build`, which writes to `dist`.
+
+## The first version
+
+The first Asteroids was a 2D game for Mac. You can still [download it](https://github.com/karthikeyan-amk/asteroids/releases/tag/v1.0.6), and its code is under the `v1.0.6` tag.
 
 ## License
 
