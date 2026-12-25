@@ -7,12 +7,15 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Flight, REACH_X, REACH_Y, SHIP_SPEED } from './game/flight'
 import { arrive, choices, home, newJourney, type Journey } from './game/journey'
 import { courseTo, type Star } from './game/map'
+import { Drag } from './game/drag'
+import { Tilt } from './game/tilt'
 import { nextView, rides } from './game/ride'
 import { autopilot } from './game/pilot'
 import { GRAPHICS, loadJourney, loadOptions, saveJourney, saveOptions, type Store } from './save'
 import { Sound } from './sound'
 import { Screens, type Act } from './ui/screens'
 import { ENDING_S, FlightView } from './view/flight-view'
+import { small, type Band } from './view/fit'
 import { MapView } from './view/map-view'
 import { loadModels } from './view/models'
 import { PlaceView } from './view/place-view'
@@ -44,6 +47,10 @@ let to: Star | null = null
 let from: Star | null = null
 let pointerSteers = false
 const pointer = new THREE.Vector2()
+const drag = new Drag()
+const tilt = new Tilt()
+/** Whether the last press was a finger rather than a mouse. */
+let touch = matchMedia('(hover: none) and (pointer: coarse)').matches
 
 const QUIET = { at: 'menu', progress: 0, push: 0, inside: false, storm: false, danger: false } as const
 const sound = new Sound()
@@ -51,6 +58,13 @@ sound.muted = options.muted
 sound.musical = options.music
 const white = document.getElementById('white')!
 const screens = new Screens(document.getElementById('ui')!, act, s => choose(open.indexOf(s)))
+
+function setTouch(on: boolean) {
+  touch = on
+  screens.touch = on
+  document.body.classList.toggle('touch', on)
+}
+setTouch(touch)
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: false, powerPreference: 'high-performance' })
@@ -87,6 +101,16 @@ async function start() {
     map.resize(w, h, ratio)
     title.resize(w, h, ratio)
     place.resize(w, h, ratio)
+    layout()
+  }
+  layout = () => {
+    const w = innerWidth, h = innerHeight, tall = h > w
+    const edge = (q: string, side: 'top' | 'bottom') => document.querySelector(q)?.getBoundingClientRect()[side]
+    let band: Band | null = null
+    if (tall || small(w, h)) band = { top: (edge('.map-top', 'bottom') ?? 8) + 8, bottom: (tall || mode === 'result' ? edge('.title .start', 'top') ?? h : h) - 12 }
+    if (mode === 'map') map.fit(w, h, band)
+    else if (mode === 'result') place.fit(w, h, band)
+    else if (mode === 'title' || mode === 'confirm') title.fit(w, h, band && !tall ? { top: 8, bottom: (edge('.title .options', 'top') ?? h) - 4 } : band)
   }
   setGraphics = resize
   addEventListener('resize', resize)
@@ -108,6 +132,7 @@ async function start() {
   pass.camera = view.camera
   view.warm(() => composer.render(0))
   screens.title(journey, options)
+  layout()
 
   let last = performance.now()
   let demoWait = 0
@@ -131,6 +156,11 @@ async function start() {
       if (f.phase === 'flying' && mode === 'flight') {
         if (demo) autopilot(f)
         else {
+          if (touch && options.steering === 'tilt') {
+            tilt.steer(pointer, run)
+            if (tilt.works) pointerSteers = true
+          }
+          if (touch && rides(options.view) && !leaning()) drag.settle(pointer, run)
           if (pointerSteers) f.controls.aim = view.aim(pointer, f, REACH_X, REACH_Y)
           f.controls.sight = pointerSteers ? view.sight(pointer) : null
         }
@@ -194,12 +224,15 @@ let showPlace: (s: Star, safe: boolean) => void = () => {}
 let beginFlight = () => {}
 let setView = () => {}
 let setGraphics = () => {}
+/** Fits the 3D picture between the words. Call it whenever they change. */
+let layout = () => {}
 let pickStar: () => Star | null = () => null
 
 function choose(i: number) {
   if (i < 0 || i === chosen) return
   chosen = i
   screens.pickRoute(open, chosen)
+  layout()
   sound.pick()
 }
 
@@ -210,6 +243,9 @@ function launch(s: Star) {
   to = s
   flight = new Flight(courseTo(s), freshSeed(), options.autoFire)
   pointerSteers = false
+  drag.drop()
+  tilt.level()
+  if (touch) pointer.set(0, 0)
   mode = 'flight'
   sound.tuneTo(to.hue)
   beginFlight()
@@ -233,6 +269,7 @@ function finish(f: Flight) {
     showPlace(from!, false)
     screens.lost(from!, to!, f)
   }
+  layout()
   document.querySelector<HTMLElement>('.main')?.focus({ preventScroll: true })
 }
 
@@ -250,30 +287,54 @@ function goMap() {
   flight = null
   showMap()
   screens.map(journey, open, chosen)
+  layout()
 }
 
 function pause() {
   if (mode !== 'flight' || flight?.phase !== 'flying' || demo) return
   flight.release()
+  drag.drop()
   mode = 'paused'
   screens.pause(options, from!, to!, flight!.progress)
 }
 
 function resume() {
   if (mode !== 'paused') return
+  tilt.level()
   mode = 'flight'
   screens.hud(from!, to!, options.view)
 }
 
+/** Whether the phone's tilt steers now. If it never tells how it is held, dragging still works. */
+const leaning = () => options.steering === 'tilt' && tilt.works
+
+let listening = false
+/** Asks for the phone's tilt. iPhones only allow it after a tap, and ask the player first. */
+async function feelTilt() {
+  if (listening) return
+  const ask = (globalThis.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined)?.requestPermission
+  if (ask && await ask().catch(() => 'denied') !== 'granted') {
+    options.steering = 'drag'
+    optionsChanged()
+    return
+  }
+  listening = true
+  addEventListener('deviceorientation', e => {
+    if (e.beta !== null && e.gamma !== null) tilt.read(e.beta, e.gamma, screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 0)
+  })
+}
+
 function act(a: Act) {
   sound.wake()
+  if (touch && options.steering === 'tilt') void feelTilt()
   switch (a) {
     case 'play': play(); break
-    case 'new': mode = 'confirm'; screens.confirmNew(journey); break
+    case 'new': mode = 'confirm'; screens.confirmNew(journey); layout(); break
     case 'reallyNew': journey = newJourney(freshSeed()); chosen = 0; saveJourney(store, journey); goMap(); break
-    case 'title': mode = 'title'; flight = null; showTitle(); screens.title(journey, options); break
+    case 'title': mode = 'title'; flight = null; showTitle(); screens.title(journey, options); layout(); break
     case 'launch': launch(open[chosen]); break
     case 'map': case 'quit': goMap(); break
+    case 'pause': pause(); break
     case 'resume': resume(); break
     case 'retry': launch(to!); break
     case 'shooting': options.autoFire = !options.autoFire; if (flight) flight.autoFire = options.autoFire; optionsChanged(); break
@@ -290,6 +351,11 @@ function act(a: Act) {
       setGraphics()
       optionsChanged()
       break
+    case 'steering':
+      options.steering = options.steering === 'tilt' ? 'drag' : 'tilt'
+      if (options.steering === 'tilt') void feelTilt()
+      optionsChanged()
+      break
     case 'music': options.music = !options.music; optionsChanged(); break
     case 'sound': options.muted = !options.muted; optionsChanged(); break
   }
@@ -299,7 +365,7 @@ function optionsChanged() {
   sound.muted = options.muted
   sound.musical = options.music
   saveOptions(store, options)
-  if (mode === 'title') screens.title(journey, options)
+  if (mode === 'title') { screens.title(journey, options); layout() }
   if (mode === 'paused') screens.pause(options, from!, to!, flight!.progress)
 }
 
@@ -338,6 +404,7 @@ addEventListener('keyup', e => {
 })
 const point = (e: MouseEvent) => { pointer.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2) }
 addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') { if (mode === 'flight' && !leaning()) drag.move(e.pointerId, e.clientX, e.clientY, innerWidth, innerHeight, pointer); return }
   point(e)
   if (mode === 'flight') pointerSteers = true
   if (mode === 'map' && e.target instanceof HTMLElement && !e.target.closest('button')) {
@@ -356,10 +423,20 @@ addEventListener('click', e => {
   if (s === open[chosen]) launch(s)
   else choose(open.indexOf(s))
 })
-addEventListener('pointerdown', e => { if (mode === 'flight' && flight && e.button === 0 && !(e.target as HTMLElement).closest('button')) { point(e); pointerSteers = true; flight.pressFire(true) } })
-addEventListener('pointerup', () => flight?.pressFire(false))
+addEventListener('pointerdown', e => {
+  if ((e.pointerType === 'touch') !== touch) setTouch(e.pointerType === 'touch')
+  if (mode !== 'flight' || !flight || e.button !== 0 || (e.target as HTMLElement).closest('button')) return
+  if (!touch) point(e)
+  else if (!drag.start(e.pointerId, e.clientX, e.clientY)) return
+  pointerSteers = true
+  flight.pressFire(true)
+})
+const lift = (e: PointerEvent) => { if (e.pointerType !== 'touch' || drag.end(e.pointerId)) flight?.pressFire(false) }
+addEventListener('pointerup', lift)
+addEventListener('pointercancel', lift)
+addEventListener('contextmenu', e => { if (touch) e.preventDefault() })
 // The ship must not keep turning when the pointer has left the window.
-document.documentElement.addEventListener('pointerleave', () => { if (mode === 'flight' && rides(options.view)) pointer.set(0, 0) })
+document.documentElement.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && mode === 'flight' && rides(options.view)) pointer.set(0, 0) })
 addEventListener('blur', pause)
 document.addEventListener('visibilitychange', () => { sound.hidden(document.hidden); if (document.hidden) pause() })
 

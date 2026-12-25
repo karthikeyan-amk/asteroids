@@ -91,7 +91,17 @@ A paused game draws 10 frames a second.
 
 ## Controls
 Mouse, arrow keys or WASD steer. Hold the mouse button or Space to shoot, or choose automatic shooting in the options. P pauses,
-M mutes. Losing window focus pauses. Desktop browsers first; no touch controls in this version.
+M mutes. Losing window focus pauses. 
+
+By touch, the crosshair moves as the finger does, from wherever it was, so the finger never covers it. The guns fire while the
+finger is down. Lifting it lets the crosshair glide back to the middle on board, which holds the ship still. A second finger can press buttons.
+
+Steering by tilt is a choice in the menu. However the phone is held when a flight starts or resumes is straight ahead. If the
+phone never tells how it is held, or the player says no, dragging still works.
+
+## Phones and tablets
+The 3D picture is fitted into the free space between the words, so they never cross. On a phone the pilot leans in: the window
+fills the screen, the cut-off instruments go dark, and the flight display names the hull, the fuel and the way instead.
 
 ## Objects
 Solid objects are modelled in Blender and exported as `.glb` files, which Three.js loads. Things made

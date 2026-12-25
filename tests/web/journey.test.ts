@@ -51,15 +51,15 @@ describe('saving', () => {
     const s = store()
     const j = arrive(newJourney(8), choices(newJourney(8))[1], 70)
     saveJourney(s, j)
-    saveOptions(s, { muted: true, music: false, autoFire: true, view: 'ride', graphics: 'saver' })
+    saveOptions(s, { steering: 'tilt', muted: true, music: false, autoFire: true, view: 'ride', graphics: 'saver' })
     expect(loadJourney(s)).toEqual(j)
-    expect(loadOptions(s)).toEqual({ muted: true, music: false, autoFire: true, view: 'ride', graphics: 'saver' })
+    expect(loadOptions(s)).toEqual({ steering: 'tilt', muted: true, music: false, autoFire: true, view: 'ride', graphics: 'saver' })
   })
   it('treats missing or damaged data as no journey', () => {
     for (const bad of ['', '{', 'null', '7', '[]', '{"seed":1}', '{"seed":1,"score":-4,"lanes":[1]}', '{"seed":1,"score":0,"lanes":[]}', '{"seed":1,"score":0,"lanes":[9]}', '{"seed":1,"score":0,"lanes":"1"}']) {
       expect(loadJourney(store({ 'star-to-star.journey': bad })), bad).toBeNull()
     }
-    expect(loadOptions(store({ 'star-to-star.options': '{' }))).toEqual({ muted: false, music: true, autoFire: false, view: 'cockpit', graphics: 'balanced' })
+    expect(loadOptions(store({ 'star-to-star.options': '{' }))).toEqual({ steering: 'drag', muted: false, music: true, autoFire: false, view: 'cockpit', graphics: 'balanced' })
     expect(loadOptions(store({ 'star-to-star.options': '{"view":"toString"}' })).view).toBe('cockpit')
   })
   it('plays on when the browser refuses to save', () => {

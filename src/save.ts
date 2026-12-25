@@ -6,7 +6,9 @@ import { VIEWS, type View } from './game/ride'
 /** How much the graphics card is asked to do. */
 export const GRAPHICS = ['saver', 'balanced', 'best'] as const
 export type Graphics = (typeof GRAPHICS)[number]
-export interface Options { muted: boolean; music: boolean; autoFire: boolean; view: View; graphics: Graphics }
+/** How a phone is steered. */
+export type Steering = 'drag' | 'tilt'
+export interface Options { steering: Steering; muted: boolean; music: boolean; autoFire: boolean; view: View; graphics: Graphics }
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
 const JOURNEY = 'star-to-star.journey'
@@ -33,6 +35,6 @@ export function saveJourney(store: Store, j: Journey) { write(store, JOURNEY, j)
 
 export function loadOptions(store: Store): Options {
   const o = read(store, OPTIONS) as Partial<Options> | null
-  return { muted: o?.muted === true, music: o?.music !== false, autoFire: o?.autoFire === true, view: VIEWS.find(v => v === o?.view) ?? 'cockpit', graphics: GRAPHICS.find(g => g === o?.graphics) ?? 'balanced' }
+  return { steering: o?.steering === 'tilt' ? 'tilt' : 'drag', muted: o?.muted === true, music: o?.music !== false, autoFire: o?.autoFire === true, view: VIEWS.find(v => v === o?.view) ?? 'cockpit', graphics: GRAPHICS.find(g => g === o?.graphics) ?? 'balanced' }
 }
 export function saveOptions(store: Store, o: Options) { write(store, OPTIONS, o) }

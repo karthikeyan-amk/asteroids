@@ -18,10 +18,13 @@ const num = (n: number) => n.toLocaleString('en-US')
 const css = (s: Star) => `hsl(${Math.round(s.hue * 360)} 90% 72%)`
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
-export type Act = 'play' | 'new' | 'reallyNew' | 'title' | 'map' | 'launch' | 'resume' | 'quit' | 'retry' | 'shooting' | 'sound' | 'music' | 'view' | 'graphics'
+export type Act = 'play' | 'new' | 'reallyNew' | 'title' | 'map' | 'launch' | 'pause' | 'resume' | 'quit' | 'retry' | 'shooting' | 'sound' | 'music' | 'view' | 'graphics' | 'steering'
 
 /** The text and buttons over the 3D view. Star names come from the game, so they are safe to insert. */
 export class Screens {
+  /** Whether to explain the controls for a finger rather than a mouse and keys. */
+  touch = false
+
   constructor(private root: HTMLElement, private act: (a: Act) => void, private choose: (s: Star) => void) {
     root.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
@@ -34,7 +37,8 @@ export class Screens {
   private options(o: Options) {
     return `<div class="options">
       <button data-act="view">View<b>${VIEW_NAME[o.view]}</b></button>
-      <button data-act="shooting">Shooting<b>${o.autoFire ? 'Automatic' : 'Mouse or Space'}</b></button>
+      ${this.touch ? `<button data-act="steering">Steering<b>${o.steering === 'tilt' ? 'Tilt the phone' : 'Drag a finger'}</b></button>` : ''}
+      <button data-act="shooting">Shooting<b>${o.autoFire ? 'Automatic' : this.touch ? 'While you touch' : 'Mouse or Space'}</b></button>
       <button data-act="graphics">Graphics<b>${GRAPHICS_NAME[o.graphics]}</b></button>
       <button data-act="music">Music<b>${o.music ? 'On' : 'Off'}</b></button>
       <button data-act="sound">Sound<b>${o.muted ? 'Off' : 'On'}</b></button></div>`
@@ -103,7 +107,8 @@ export class Screens {
         <div class="gauges"><div class="hull"><span>Hull</span>${'<i></i>'.repeat(HULL)}</div>
         <div class="fuel"><span>Fuel</span><u><i></i></u></div></div></div>
       <div class="yoke"></div><div class="say" role="status"></div><div class="powers"></div>
-      <button class="look" data-act="view"><kbd>V</kbd><span></span></button></div>`
+      <button class="look" data-act="view"><kbd>V</kbd><span></span></button>
+      <button class="halt" data-act="pause" aria-label="Pause"><i></i><i></i></button></div>`
     this.viewName(view)
   }
   viewName(v: View) { this.root.querySelector('.look span')?.replaceChildren(VIEW_NAME[v]) }
@@ -129,7 +134,9 @@ export class Screens {
   /** What to know, during the first flight. */
   tips(o: Options) {
     const hud = this.root.querySelector('.hud')
-    const list = [...(rides(o.view) ? ['Point where you want to fly'] : []), o.autoFire ? 'Point at rocks to shoot them' : 'Point at a rock, and hold the mouse button or Space to shoot', 'Broken rocks leave green crystals. Fly through them for fuel', 'Shots bounce off iron rocks. Dodge those', 'Press V to change the view']
+    const list = this.touch
+      ? [o.steering === 'tilt' ? `Tilt the phone to fly${o.autoFire ? '' : ', and hold a finger down to shoot'}` : o.autoFire ? 'Drag a finger anywhere to fly' : 'Drag a finger anywhere to fly and shoot', 'Put the crosshair on rocks to break them', 'Broken rocks leave green crystals. Fly through them for fuel', 'Shots bounce off iron rocks. Dodge those', 'Tap the view name to change the view']
+      : [...(rides(o.view) ? ['Point where you want to fly'] : []), o.autoFire ? 'Point at rocks to shoot them' : 'Point at a rock, and hold the mouse button or Space to shoot', 'Broken rocks leave green crystals. Fly through them for fuel', 'Shots bounce off iron rocks. Dodge those', 'Press V to change the view']
     // Stops by itself when this flight's display is gone.
     list.forEach((t, i) => setTimeout(() => { if (hud?.isConnected) this.say(t, 4.4) }, 700 + i * 4800))
   }
@@ -156,7 +163,7 @@ export class Screens {
     this.root.innerHTML = `<section class="title paused" style="--c:${css(to)}"><h2 class="big">Paused</h2>
       <div class="start">${this.way(from, to, progress)}
         <div class="actions"><button class="main" data-act="resume">Keep flying</button><button class="plain" data-act="quit">Give up this flight</button></div>
-        <p class="keys"><b>Mouse, arrows or WASD</b> to steer, ${o.autoFire ? '' : '<b>mouse button or Space</b> to shoot, '}<b>V</b> to change view, <b>P</b> to pause, <b>M</b> for sound</p></div>
+        <p class="keys">${this.touch && o.steering === 'tilt' ? `<b>Tilt the phone</b> to steer${o.autoFire ? '' : ', and <b>hold a finger down</b> to shoot'}. However you hold it when you start is straight ahead.` : this.touch ? `<b>Drag a finger</b> anywhere to steer${o.autoFire ? '' : ' and shoot'}. <b>Lift it</b> to steady the ship.` : `<b>Mouse, arrows or WASD</b> to steer, ${o.autoFire ? '' : '<b>mouse button or Space</b> to shoot, '}<b>V</b> to change view, <b>P</b> to pause, <b>M</b> for sound`}</p></div>
       ${this.options(o)}</section>`
   }
 
