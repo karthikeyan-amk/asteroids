@@ -91,7 +91,14 @@ The published game counts visits with Cloudflare Web Analytics, which uses no co
 
 Run the tests with `npm test`. Make a version to put online with `npm run build`, which writes to `dist`. Every push to `main` is [tested](.github/workflows/test.yml).
 
-To put a new version online, set the version in `package.json` and make a [release](https://github.com/karthikeyan-amk/asteroids/releases) with a tag such as `v2.1.0`. GitHub Actions then [publishes it](.github/workflows/publish.yml).
+To put a new version online, commit your changes, then run:
+
+```sh
+npm version 2.1.0
+git push --follow-tags
+```
+
+The first command sets the version, and makes a commit named "Asteroids 2.1.0" and the tag `v2.1.0`. Then [draft a release](https://github.com/karthikeyan-amk/asteroids/releases/new) on GitHub, choose that tag, write what's new and publish it. GitHub Actions then [puts it online](.github/workflows/publish.yml), and the deployment carries the version's name.
 
 ## The first version
 
