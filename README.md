@@ -2,13 +2,15 @@
 
 A 3D space game for the browser. Fly from star to star, break asteroids for the fuel inside them, and see how far you get. The map never ends.
 
-[![Flying from the cockpit and from behind the ship, breaking asteroids on the way to a star](docs/gameplay.gif)](docs/gameplay.mp4)
+[![Flying from the cockpit and from behind the ship, breaking asteroids on the way to a star](docs/gameplay.gif)](https://karthikeyan-amk.github.io/asteroids/)
 
-**[Watch the gameplay video](docs/gameplay.mp4)** (29 seconds, with sound)
+**[Play it in your browser](https://karthikeyan-amk.github.io/asteroids/)** or [watch the gameplay video](https://karthikeyan-amk.github.io/asteroids/gameplay.mp4) (29 seconds, with sound).
 
 ## Play
 
-You need [Node.js](https://nodejs.org) 22.12 or newer. In the project folder, run:
+[Open the game](https://karthikeyan-amk.github.io/asteroids/). There is nothing to install, and your progress is kept in your browser.
+
+To run it on your own computer, you need [Node.js](https://nodejs.org) 22.12 or newer. In the project folder, run:
 
 ```sh
 npm install
@@ -75,7 +77,7 @@ Both commands expect Blender in the Applications folder of a Mac.
 | [`tests/web`](tests/web) | Tests for the rules |
 | [`docs/superpowers/specs`](docs/superpowers/specs) | The design note |
 
-Run the tests with `npm test`. Make a version to put online with `npm run build`, which writes to `dist`.
+Run the tests with `npm test`. Make a version to put online with `npm run build`, which writes to `dist`. Every push to `main` is tested and put online by [GitHub Actions](.github/workflows/publish.yml).
 
 ## The first version
 
