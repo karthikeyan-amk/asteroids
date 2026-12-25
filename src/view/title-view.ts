@@ -138,7 +138,7 @@ export class TitleView {
       this.star.position.copy(this.name.position).add(new THREE.Vector3(this.shape.starX * wide, 0, 0))
       this.star.scale.setScalar(this.shape.starR * wide * 1.04)
     }
-    this.rest.copy(tall ? at(0.12, 0.02, Math.max(8.5, 6 / this.camera.aspect)) : at(0.3, -0.1, 6.4))
+    this.rest.copy(tall ? at(0.12, 0.02, Math.max(8.5, 6 / this.camera.aspect)) : at(0.3, -0.07, 6.4))
     for (const r of this.rocks) r.mesh.position.copy(at(r.at.x, r.at.y, r.at.z))
   }
 

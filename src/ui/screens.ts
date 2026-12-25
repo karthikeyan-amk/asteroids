@@ -13,7 +13,7 @@ const ABOUT: Record<Route, string> = {
 }
 const ROUTE = { calm: 'Calm route', steady: 'Steady route', dense: 'Dense route' }
 export const VIEW_NAME: Record<View, string> = { cockpit: 'Cockpit', ride: 'Riding close', chase: 'From behind' }
-const GRAPHICS_NAME: Record<Graphics, string> = { saver: 'Cooler, 30 frames', balanced: 'Balanced', best: 'Best' }
+const GRAPHICS_NAME: Record<Graphics, string> = { saver: 'Battery saver', balanced: 'Balanced', best: 'Best' }
 const num = (n: number) => n.toLocaleString('en-US')
 const css = (s: Star) => `hsl(${Math.round(s.hue * 360)} 90% 72%)`
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
@@ -34,14 +34,29 @@ export class Screens {
 
   private $(q: string) { return this.root.querySelector<HTMLElement>(q)! }
 
+  /** One setting. Every value it can have takes up room, so changing it moves nothing. */
+  private option(act: Act, label: string, values: string[], now: string) {
+    return `<button data-act="${act}">${label}<b>${values.map(v => `<span${v === now ? ' class="on"' : ''}>${v}</span>`).join('')}</b></button>`
+  }
+
   private options(o: Options) {
+    const shoot = this.touch ? 'While you touch' : 'Mouse or Space', onOff = ['On', 'Off']
     return `<div class="options">
-      <button data-act="view">View<b>${VIEW_NAME[o.view]}</b></button>
-      ${this.touch ? `<button data-act="steering">Steering<b>${o.steering === 'tilt' ? 'Tilt the phone' : 'Drag a finger'}</b></button>` : ''}
-      <button data-act="shooting">Shooting<b>${o.autoFire ? 'Automatic' : this.touch ? 'While you touch' : 'Mouse or Space'}</b></button>
-      <button data-act="graphics">Graphics<b>${GRAPHICS_NAME[o.graphics]}</b></button>
-      <button data-act="music">Music<b>${o.music ? 'On' : 'Off'}</b></button>
-      <button data-act="sound">Sound<b>${o.muted ? 'Off' : 'On'}</b></button></div>`
+      ${this.option('view', 'View', Object.values(VIEW_NAME), VIEW_NAME[o.view])}
+      ${this.touch ? this.option('steering', 'Steering', ['Tilt the phone', 'Drag a finger'], o.steering === 'tilt' ? 'Tilt the phone' : 'Drag a finger') : ''}
+      ${this.option('shooting', 'Shooting', ['Automatic', shoot], o.autoFire ? 'Automatic' : shoot)}
+      ${this.option('graphics', 'Graphics', Object.values(GRAPHICS_NAME), GRAPHICS_NAME[o.graphics])}
+      ${this.option('music', 'Music', onOff, o.music ? 'On' : 'Off')}
+      ${this.option('sound', 'Sound', onOff, o.muted ? 'Off' : 'On')}</div>`
+  }
+
+  /** Shows changed settings in place, so the rest of the screen stays as it is. */
+  refresh(o: Options) {
+    const fresh = document.createElement('div')
+    fresh.innerHTML = this.options(o)
+    fresh.querySelectorAll('button').forEach(b => { this.$(`.options [data-act="${b.dataset.act}"] b`).innerHTML = b.querySelector('b')!.innerHTML })
+    const keys = this.root.querySelector('.keys')
+    if (keys) keys.innerHTML = this.keys(o)
   }
 
   title(j: Journey, o: Options) {
@@ -159,11 +174,15 @@ export class Screens {
     this.$('.edge').style.opacity = f.hull < HULL && f.phase === 'flying' ? String(Math.max(0, f.safe - 1) + (f.hull === 1 ? 0.16 : 0)) : '0'
   }
 
+  private keys(o: Options) {
+    return this.touch && o.steering === 'tilt' ? `<b>Tilt the phone</b> to steer${o.autoFire ? '' : ', and <b>hold a finger down</b> to shoot'}. However you hold it when you start is straight ahead.` : this.touch ? `<b>Drag a finger</b> anywhere to steer${o.autoFire ? '' : ' and shoot'}. <b>Lift it</b> to steady the ship.` : `<b>Mouse, arrows or WASD</b> to steer, ${o.autoFire ? '' : '<b>mouse button or Space</b> to shoot, '}<b>V</b> to change view, <b>P</b> to pause, <b>M</b> for sound`
+  }
+
   pause(o: Options, from: Star, to: Star, progress: number) {
     this.root.innerHTML = `<section class="title paused" style="--c:${css(to)}"><h2 class="big">Paused</h2>
-      <div class="start">${this.way(from, to, progress)}
-        <div class="actions"><button class="main" data-act="resume">Keep flying</button><button class="plain" data-act="quit">Give up this flight</button></div>
-        <p class="keys">${this.touch && o.steering === 'tilt' ? `<b>Tilt the phone</b> to steer${o.autoFire ? '' : ', and <b>hold a finger down</b> to shoot'}. However you hold it when you start is straight ahead.` : this.touch ? `<b>Drag a finger</b> anywhere to steer${o.autoFire ? '' : ' and shoot'}. <b>Lift it</b> to steady the ship.` : `<b>Mouse, arrows or WASD</b> to steer, ${o.autoFire ? '' : '<b>mouse button or Space</b> to shoot, '}<b>V</b> to change view, <b>P</b> to pause, <b>M</b> for sound`}</p></div>
+      <div class="start"><p class="keys">${this.keys(o)}</p>
+        ${this.way(from, to, progress)}
+        <div class="actions"><button class="main" data-act="resume">Keep flying</button><button class="plain" data-act="quit">Give up this flight</button></div></div>
       ${this.options(o)}</section>`
   }
 

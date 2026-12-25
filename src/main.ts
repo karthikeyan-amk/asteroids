@@ -107,7 +107,7 @@ async function start() {
     const w = innerWidth, h = innerHeight, tall = h > w
     const edge = (q: string, side: 'top' | 'bottom') => document.querySelector(q)?.getBoundingClientRect()[side]
     let band: Band | null = null
-    if (tall || small(w, h)) band = { top: (edge('.map-top', 'bottom') ?? 8) + 8, bottom: (tall || mode === 'result' ? edge('.title .start', 'top') ?? h : h) - 12 }
+    if (tall || small(w, h)) band = { top: (edge('.map-top', 'bottom') ?? 8) + 8, bottom: (tall || mode === 'result' ? edge('.title .start > :first-child', 'top') ?? h : h) - 12 }
     if (mode === 'map') map.fit(w, h, band)
     else if (mode === 'result') place.fit(w, h, band)
     else if (mode === 'title' || mode === 'confirm') title.fit(w, h, band && !tall ? { top: 8, bottom: (edge('.title .options', 'top') ?? h) - 4 } : band)
@@ -365,8 +365,7 @@ function optionsChanged() {
   sound.muted = options.muted
   sound.musical = options.music
   saveOptions(store, options)
-  if (mode === 'title') { screens.title(journey, options); layout() }
-  if (mode === 'paused') screens.pause(options, from!, to!, flight!.progress)
+  if (mode === 'title' || mode === 'paused') screens.refresh(options)
 }
 
 const STEER: Record<string, 'left' | 'right' | 'up' | 'down'> = {

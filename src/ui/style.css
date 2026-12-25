@@ -29,14 +29,17 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 .title .main { background: var(--c); color: #080a14; }
 .title .main:hover { background: #fff; }
 .title .main:focus-visible { outline-color: #fff; }
-.title .options { flex-direction: column; align-items: flex-end; gap: 6px; }
+.title .options { display: grid; grid-template-columns: repeat(4, auto); gap: 6px 14px; }
+.title .options button { display: grid; grid-template-columns: subgrid; grid-column: span 2; align-items: center; text-align: left; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin-top: 34px; }
 .main { padding: 13px 26px 14px; background: var(--teal); color: #04201d; font-weight: 700; font-size: 21px; border-radius: 3px; transition: background 0.15s; }
 .main:hover { background: #b4fff5; }
 .plain { color: var(--dim); padding: 8px 0; border-bottom: 1px solid transparent; transition: color 0.15s, border-color 0.15s; }
 .plain:hover { color: var(--ink); border-color: currentColor; }
 .options { display: flex; flex-wrap: wrap; gap: 10px 40px; color: var(--dim); }
-.options button b { color: var(--ink); font-weight: 600; margin-left: 8px; }
+.options b { display: inline-grid; color: var(--ink); font-weight: 600; }
+.options span { grid-area: 1 / 1; visibility: hidden; white-space: nowrap; }
+.options .on { visibility: visible; }
 .options button:hover b { color: var(--teal); }
 .keys { color: var(--dim); }
 .keys b { color: var(--ink); font-weight: 600; }
@@ -68,14 +71,14 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 .title.paused { background: linear-gradient(0deg, rgb(5 6 15 / 0.94), rgb(5 6 15 / 0.62) 60%, rgb(5 6 15 / 0.5)); }
 .paused .big { position: absolute; left: clamp(20px, 3.4vw, 58px); top: clamp(26px, 6vh, 80px); font-size: min(19vw, 30vh); }
 .place { background: linear-gradient(0deg, rgb(5 6 15 / 0.94), rgb(5 6 15 / 0.72) 26%, transparent 52%); }
-.title .keys { margin-top: 22px; max-width: 44em; font-size: 16px; }
+.title .keys { text-wrap: balance; margin-top: 22px; max-width: 44em; font-size: 16px; }
 .ask { font-size: clamp(38px, 6.4vmin, 68px); line-height: 1; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 12px; }
 .trail { display: flex; align-items: center; margin-top: 20px; height: 26px; }
 .trail i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
 .trail i + i { margin-left: 34px; position: relative; }
 .trail i + i::before { content: ''; position: absolute; right: calc(100% + 6px); top: 50%; width: 22px; height: 1.5px; margin-top: -0.75px; background: rgb(232 238 255 / 0.35); }
 .trail i:last-child { width: 22px; height: 22px; box-shadow: 0 0 18px var(--c), 0 0 0 3px var(--back), 0 0 0 4.5px var(--c); }
-.trip { display: grid; grid-template-columns: auto min(26vw, 340px) auto; justify-content: start; align-items: center; gap: 16px; margin-top: 20px; font-weight: 600; }
+.trip { display: grid; grid-template-columns: auto minmax(40px, min(26vw, 340px)) auto; justify-content: start; align-items: center; gap: 16px; margin-top: 20px; font-weight: 600; }
 .trip > :first-child { color: var(--from); }
 .trip > :last-child { color: var(--to); }
 .path { position: relative; height: 2px; background: rgb(151 165 205 / 0.35); }
@@ -139,10 +142,15 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 .sheet h2 { font-size: clamp(44px, 8.5vmin, 92px); line-height: 0.95; font-weight: 700; letter-spacing: -0.02em; max-width: 12em; }
 .sheet p { margin-top: 16px; font-size: 21px; color: #c5d0f0; max-width: 30em; }
 
-@media (max-width: 720px) {
-  .title { grid-template-columns: 1fr; align-content: end; }
+@media (max-width: 720px) and (min-height: 481px) {
+  /* One column, with the main button at the bottom and the settings above it. */
+  .title { grid-template-columns: minmax(0, 1fr); align-content: end; gap: 14px; }
+  .title .start { display: contents; }
+  .title .options { order: 1; }
+  .title .actions { order: 2; margin-top: 0; }
+  .routes, .tally, .hint { order: 3; }
+  .title .keys, .trip { margin-top: 0; }
   .map-top .trail { display: none; }
-  .title .options { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 6px 26px; }
   .hud .top { grid-template-columns: 1fr 1fr; }
   .way { grid-column: 1 / -1; grid-row: 2; }
   .tally, .hint { text-align: left; justify-content: start; }
@@ -154,9 +162,9 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 @media (max-height: 480px), (max-width: 600px) {
   .title { padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
   .title .lead { font-size: 18px; }
-  .title .actions { margin-top: 14px; }
-  .title .options { font-size: 16px; }
-  .title .keys { margin-top: 14px; font-size: 15px; }
+  .title .options { grid-template-columns: auto auto; justify-content: start; gap: 0 18px; font-size: min(16px, 4.1vw); }
+  .title .options button { display: flex; gap: 8px; grid-column: auto; }
+  .title .keys { font-size: 15px; }
   .map-top { left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
   .map-top h2 { font-size: 24px; }
   .map-top .right { display: flex; gap: 16px; align-items: baseline; }
@@ -179,9 +187,9 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 /* Sideways there is little height, so things stand in a row. */
 @media (max-height: 480px) {
   .title { gap: 10px 28px; }
+  .title .actions { margin-top: 14px; }
+  .title .keys { margin-top: 0; }
   .touch .title .options button { min-height: 30px; }
-  .title:not(.paused) .options { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); max-width: calc(100% - 250px); flex-direction: row; justify-content: flex-end; gap: 0 18px; }
-  .title.paused .options { gap: 0; }
   .place .trail, .route span { display: none; }
   .tally { grid-auto-flow: column; grid-template-rows: auto auto; gap: 0 26px; }
   .tally dd { font-size: 26px; }
@@ -190,9 +198,7 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
   .say, .inside .say { top: 19%; }
 }
 @media (max-width: 600px) {
-  .title { gap: 14px; }
   .touch .title .options button { min-height: 34px; }
-  .title .options { gap: 0 22px; }
   .hud .top { gap: 6px 16px; }
   .routes .route { padding-top: 7px; padding-bottom: 7px; }
   .tally { grid-auto-flow: column; grid-template-rows: auto auto; gap: 0 26px; }
