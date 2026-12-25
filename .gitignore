@@ -1,11 +1,5 @@
-.blood/
-*.exe
-*.dll
-*.pdb
-*.lib
-*.exp
-*.o
-*.obj
-/asteroids
+node_modules/
 /dist/
 /.claude/
+*.blend1
+.DS_Store

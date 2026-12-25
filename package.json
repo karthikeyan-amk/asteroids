@@ -1,0 +1,22 @@
+{
+  "name": "star-to-star",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "models": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python models/make_models.py",
+    "ship": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python models/export_ship.py"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
