@@ -69,6 +69,10 @@ The ship, cockpit, rocks and other objects are made in [Blender](https://www.ble
 
 Both commands expect Blender in the Applications folder of a Mac.
 
+## Statistics
+
+The published game counts visits with Cloudflare Web Analytics, which uses no cookies. If a player allows it, Google Analytics also counts flights, stars reached, ships lost and changed settings. The player can turn that off again with Statistics in the menu. Neither runs with `npm run dev`.
+
 ## Code
 
 | Folder | Contents |

@@ -18,14 +18,14 @@ const num = (n: number) => n.toLocaleString('en-US')
 const css = (s: Star) => `hsl(${Math.round(s.hue * 360)} 90% 72%)`
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
-export type Act = 'play' | 'new' | 'reallyNew' | 'title' | 'map' | 'launch' | 'pause' | 'resume' | 'quit' | 'retry' | 'shooting' | 'sound' | 'music' | 'view' | 'graphics' | 'steering'
+export type Act = 'play' | 'new' | 'reallyNew' | 'title' | 'map' | 'launch' | 'pause' | 'resume' | 'quit' | 'retry' | 'shooting' | 'sound' | 'music' | 'view' | 'graphics' | 'steering' | 'stats' | 'allow' | 'refuse'
 
 /** The text and buttons over the 3D view. Star names come from the game, so they are safe to insert. */
 export class Screens {
   /** Whether to explain the controls for a finger rather than a mouse and keys. */
   touch = false
 
-  constructor(private root: HTMLElement, private act: (a: Act) => void, private choose: (s: Star) => void) {
+  constructor(private root: HTMLElement, private act: (a: Act) => void, private choose: (s: Star) => void, private stats: { offered: boolean; allowed: boolean; asks: boolean }) {
     root.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
       if (b) this.act(b.dataset.act as Act)
@@ -39,7 +39,7 @@ export class Screens {
     return `<button data-act="${act}">${label}<b>${values.map(v => `<span${v === now ? ' class="on"' : ''}>${v}</span>`).join('')}</b></button>`
   }
 
-  private options(o: Options) {
+  private options(o: Options, title = false) {
     const shoot = this.touch ? 'On touch' : 'Mouse or Space', onOff = ['On', 'Off']
     return `<div class="options">
       ${this.option('view', 'View', Object.values(VIEW_NAME), VIEW_NAME[o.view])}
@@ -47,7 +47,8 @@ export class Screens {
       ${this.option('shooting', 'Shooting', ['Automatic', shoot], o.autoFire ? 'Automatic' : shoot)}
       ${this.option('graphics', 'Graphics', Object.values(GRAPHICS_NAME), GRAPHICS_NAME[o.graphics])}
       ${this.option('music', 'Music', onOff, o.music ? 'On' : 'Off')}
-      ${this.option('sound', 'Sound', onOff, o.muted ? 'Off' : 'On')}</div>`
+      ${this.option('sound', 'Sound', onOff, o.muted ? 'Off' : 'On')}
+      ${title && this.stats.offered ? this.option('stats', 'Statistics', onOff, this.stats.allowed ? 'On' : 'Off') : ''}</div>`
   }
 
   /** Phones have their own fonts and text sizes. If the settings are too wide for the screen, they shrink to fit. */
@@ -59,10 +60,13 @@ export class Screens {
     if (e.scrollWidth > room) e.style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * room / e.scrollWidth * 0.97}px`
   }
 
+  /** Takes the question away. The picture stays where it is, so nothing jumps. */
+  asked() { this.root.querySelector('.ask-stats')?.remove() }
+
   /** Shows changed settings in place, so the rest of the screen stays as it is. */
   refresh(o: Options) {
     const fresh = document.createElement('div')
-    fresh.innerHTML = this.options(o)
+    fresh.innerHTML = this.options(o, !!this.root.querySelector('[data-act=stats]'))
     fresh.querySelectorAll('button').forEach(b => { this.$(`.options [data-act="${b.dataset.act}"] b`).innerHTML = b.querySelector('b')!.innerHTML })
     const keys = this.root.querySelector('.keys')
     if (keys) keys.innerHTML = this.keys(o)
@@ -73,12 +77,14 @@ export class Screens {
     const h = home(j)
     // The name itself is part of the 3D scene, with the home star for its O.
     this.root.innerHTML = `<section class="title" style="--c:${css(h)}"><h1>Asteroids</h1>
+      ${this.stats.asks ? `<div class="ask-stats" role="region" aria-label="Statistics"><p>May Google Analytics count how you play? It uses cookies.</p>
+        <button data-act="allow">Allow</button><button data-act="refuse">No thanks</button></div>` : ''}
       <div class="start"><p class="lead">${reached
         ? `You're at ${h.name}, ${num(reached)} ${reached === 1 ? 'star' : 'stars'} from where you began, with ${num(j.score)} points.`
         : 'Fly from star to star. Break asteroids for the fuel inside, and get home by escape pod if you don’t make it.'}</p>
         <div class="actions"><button class="main" data-act="play">${reached ? 'Continue your journey' : 'Start flying'}</button>
         ${reached ? '<button class="plain" data-act="new">New journey</button>' : ''}</div></div>
-      ${this.options(o)}</section>`
+      ${this.options(o, true)}</section>`
   }
 
   confirmNew(j: Journey) {

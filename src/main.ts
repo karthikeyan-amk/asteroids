@@ -13,6 +13,7 @@ import { nextView, rides } from './game/ride'
 import { autopilot } from './game/pilot'
 import { GRAPHICS, loadJourney, loadOptions, saveJourney, saveOptions, type Store } from './save'
 import { Sound } from './sound'
+import { Stats } from './stats'
 import { Screens, type Act } from './ui/screens'
 import { ENDING_S, FlightView } from './view/flight-view'
 import { small, type Band } from './view/fit'
@@ -38,6 +39,7 @@ const store: Store = demo ? nowhere : { getItem: k => localStorage.getItem(k), s
 const freshSeed = () => Math.floor(Math.random() * 2 ** 32)
 
 const options = loadOptions(store)
+const stats = new Stats(store, import.meta.env.PROD && !demo)
 let journey: Journey = loadJourney(store) ?? newJourney(freshSeed())
 let mode: Mode = 'title'
 let open: Star[] = []
@@ -57,7 +59,7 @@ const sound = new Sound()
 sound.muted = options.muted
 sound.musical = options.music
 const white = document.getElementById('white')!
-const screens = new Screens(document.getElementById('ui')!, act, s => choose(open.indexOf(s)))
+const screens = new Screens(document.getElementById('ui')!, act, s => choose(open.indexOf(s)), stats)
 
 function setTouch(on: boolean) {
   touch = on
@@ -106,12 +108,13 @@ async function start() {
   layout = () => {
     screens.fitOptions()
     const w = innerWidth, h = innerHeight, tall = h > w
+    const ask = document.querySelector('.ask-stats')?.getBoundingClientRect().bottom ?? 0
     const edge = (q: string, side: 'top' | 'bottom') => document.querySelector(q)?.getBoundingClientRect()[side]
     let band: Band | null = null
-    if (tall || small(w, h)) band = { top: (edge('.map-top', 'bottom') ?? 8) + 8, bottom: (tall || mode === 'result' ? edge('.title .start > :first-child', 'top') ?? h : h) - 12 }
+    if (tall || small(w, h)) band = { top: (edge('.map-top', 'bottom') ?? (ask || 8)) + 8, bottom: (tall || mode === 'result' ? edge('.title .start > :first-child', 'top') ?? h : h) - 12 }
     if (mode === 'map') map.fit(w, h, band)
     else if (mode === 'result') place.fit(w, h, band)
-    else if (mode === 'title' || mode === 'confirm') title.fit(w, h, band && !tall ? { top: 8, bottom: (edge('.title .options', 'top') ?? h) - 4 } : band)
+    else if (mode === 'title' || mode === 'confirm') title.fit(w, h, band && !tall ? { top: ask + 8, bottom: (edge('.title .options', 'top') ?? h) - 4 } : band)
   }
   setGraphics = resize
   addEventListener('resize', resize)
@@ -252,6 +255,7 @@ function launch(s: Star) {
   beginFlight()
   screens.hud(from, to, options.view)
   if (journey.lanes.length === 1) screens.tips(options)
+  stats.count('flight_start', { stars: journey.lanes.length - 1, route: to.route, view: options.view, graphics: options.graphics, steering: touch ? options.steering : 'mouse', automatic_shooting: options.autoFire })
   sound.launch()
 }
 
@@ -262,10 +266,12 @@ function finish(f: Flight) {
     journey = arrive(journey, to!, f.score)
     saveJourney(store, journey)
     chosen = 0
+    stats.count('star_reached', { stars: journey.lanes.length - 1, points: f.score, route: to!.route })
     dark = 0
     showPlace(to!, true)
     screens.arrived(to!, f, journey)
   } else {
+    stats.count('ship_lost', { reason: f.hull > 0 ? 'fuel' : 'rocks', progress: Math.round(f.progress * 100), route: to!.route })
     dark = 1
     showPlace(from!, false)
     screens.lost(from!, to!, f)
@@ -335,15 +341,16 @@ function act(a: Act) {
     case 'reallyNew': journey = newJourney(freshSeed()); chosen = 0; saveJourney(store, journey); goMap(); break
     case 'title': mode = 'title'; flight = null; showTitle(); screens.title(journey, options); layout(); break
     case 'launch': launch(open[chosen]); break
-    case 'map': case 'quit': goMap(); break
+    case 'quit': stats.count('flight_quit', { progress: Math.round(flight!.progress * 100) }); goMap(); break
+    case 'map': goMap(); break
     case 'pause': pause(); break
     case 'resume': resume(); break
     case 'retry': launch(to!); break
-    case 'shooting': options.autoFire = !options.autoFire; if (flight) flight.autoFire = options.autoFire; optionsChanged(); break
+    case 'shooting': options.autoFire = !options.autoFire; if (flight) flight.autoFire = options.autoFire; optionsChanged('autoFire'); break
     case 'view':
       options.view = nextView(options.view)
       setView()
-      optionsChanged()
+      optionsChanged('view')
       screens.viewName(options.view)
       // Otherwise Space would press the button again instead of shooting.
       ;(document.activeElement as HTMLElement | null)?.blur()
@@ -351,23 +358,33 @@ function act(a: Act) {
     case 'graphics':
       options.graphics = GRAPHICS[(GRAPHICS.indexOf(options.graphics) + 1) % GRAPHICS.length]
       setGraphics()
-      optionsChanged()
+      optionsChanged('graphics')
       break
     case 'steering':
       options.steering = options.steering === 'tilt' ? 'drag' : 'tilt'
       if (options.steering === 'tilt') void feelTilt()
-      optionsChanged()
+      optionsChanged('steering')
       break
-    case 'music': options.music = !options.music; optionsChanged(); break
-    case 'sound': options.muted = !options.muted; optionsChanged(); break
+    case 'music': options.music = !options.music; optionsChanged('music'); break
+    case 'sound': options.muted = !options.muted; optionsChanged('muted'); break
+    case 'allow': answerStats(true); break
+    case 'refuse': answerStats(false); break
+    case 'stats': answerStats(!stats.allowed); break
   }
 }
 
-function optionsChanged() {
+function answerStats(yes: boolean) {
+  stats.allow(yes)
+  screens.asked()
+  screens.refresh(options)
+}
+
+function optionsChanged(changed?: keyof typeof options) {
   sound.muted = options.muted
   sound.musical = options.music
   saveOptions(store, options)
   if (mode === 'title' || mode === 'paused') screens.refresh(options)
+  if (changed) stats.count('setting_change', { setting: changed, value: String(options[changed]) })
 }
 
 const STEER: Record<string, 'left' | 'right' | 'up' | 'down'> = {

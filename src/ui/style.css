@@ -66,6 +66,13 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 .rocks i { width: 10px; height: 10px; border-radius: 46% 54% 40% 60%; background: rgb(151 165 205 / 0.3); }
 .rocks i.on { background: var(--c); }
 
+/* Asked once, before anything is counted */
+.ask-stats { position: absolute; z-index: 1; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 20px; padding: max(6px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 6px max(18px, env(safe-area-inset-left)); background: rgb(5 6 15 / 0.86); font-size: 16px; }
+.ask-stats p { color: #c5d0f0; line-height: 1.25; text-wrap: balance; }
+.ask-stats button { min-height: 36px; white-space: nowrap; font-weight: 600; border-bottom: 1px solid transparent; }
+.touch .ask-stats button { min-height: 44px; }
+.ask-stats button:hover { border-color: currentColor; }
+
 /* Between flights */
 .big { font-weight: 900; text-transform: uppercase; line-height: 0.86; letter-spacing: -0.015em; background: linear-gradient(0deg, color-mix(in srgb, var(--c), white 35%), #dfe4f2 55%, #98a3c4); background-clip: text; -webkit-background-clip: text; color: transparent; }
 .title.paused { background: linear-gradient(0deg, rgb(5 6 15 / 0.94), rgb(5 6 15 / 0.62) 60%, rgb(5 6 15 / 0.5)); }
@@ -156,6 +163,8 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
   .tally, .hint { text-align: left; justify-content: start; }
   .trip { grid-template-columns: auto minmax(50px, 1fr) auto; gap: 10px; }
 }
+/* Wide screens have room for three settings in a row, clear of the ship. */
+@media (min-width: 900px) and (min-height: 481px) { .title .options { grid-template-columns: repeat(6, auto); } }
 /* On an upright tablet, tips go between the overhead display and the target. */
 @media (orientation: portrait) and (min-width: 601px) { .inside .say { top: 32%; } }
 /* Phones, either way up: the picture gets the room, and the words get out of its way. */
